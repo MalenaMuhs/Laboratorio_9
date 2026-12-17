@@ -1,25 +1,44 @@
 package Biblioteca;
 
-import java.sql.Connection;
-import java.sql.Date;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
-import java.sql.SQLException;
-import java.sql.SQLIntegrityConstraintViolationException;
-import java.sql.Statement;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.List;
+import org.hibernate.Session;
+import org.hibernate.Transaction;
+import org.hibernate.exception.ConstraintViolationException;
 
+@Entity
+@Table(name = "PRESTAMO")
 public class Prestamo {
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "id_prestamo")
     private int idPrestamo;
+
+    @Column(name = "id_socio", nullable = false)
     private int idSocio;
+
+    @Column(name = "ISBN", nullable = false, length = 30)
     private String isbn;
+
+    @Column(name = "nro_ejemplar", nullable = false)
     private int nroEjemplar;
+
+    @Column(name = "fecha_prestamo", nullable = false)
     private String fechaPrestamo;
+
+    @Column(name = "fecha_devolucion_prevista", nullable = false)
     private String fechaDevolucionPrevista;
+
+    @Column(name = "fecha_devolucion_real")
     private String fechaDevolucionReal;
 
     public Prestamo() {
@@ -93,54 +112,54 @@ public class Prestamo {
     }
 
     public static void listarPrestamos() {
-        String sql = "SELECT `PRESTAMO`.`id_prestamo`, `SOCIO`.`nombre`, `LIBRO`.`titulo`, `PRESTAMO`.`nro_ejemplar`, `PRESTAMO`.`fecha_prestamo`, `PRESTAMO`.`fecha_devolucion_prevista`, `PRESTAMO`.`fecha_devolucion_real` FROM `PRESTAMO` JOIN `SOCIO` ON `PRESTAMO`.`id_socio` = `SOCIO`.`id_socio` JOIN `LIBRO` ON `PRESTAMO`.`ISBN` = `LIBRO`.`ISBN` ORDER BY `PRESTAMO`.`id_prestamo`";
+        Session session = null;
+        try {
+            session = HibernateUtil.getCurrentSession();
+            session.beginTransaction();
 
-        try (Connection con = Conexion.conectar(); PreparedStatement ps = con.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+            String hql = "SELECT p.idPrestamo, s.nombre, l.titulo, p.nroEjemplar, "
+                    + "p.fechaPrestamo, p.fechaDevolucionPrevista, p.fechaDevolucionReal "
+                    + "FROM Prestamo p, Socio s, Libro l "
+                    + "WHERE p.idSocio = s.idSocio AND p.isbn = l.isbn "
+                    + "ORDER BY p.idPrestamo";
 
-            ResultSetMetaData meta = rs.getMetaData();
-            int cantColumnas = meta.getColumnCount();
+            List<Object[]> filas = session.createQuery(hql, Object[].class).getResultList();
+            session.getTransaction().commit();
 
             System.out.println("\n--- LISTADO DE PRÉSTAMOS ---");
+            System.out.println("id_prestamo | nombre | titulo | nro_ejemplar | fecha_prestamo | fecha_devolucion_prevista | fecha_devolucion_real");
+            System.out.println("--------------------------------------------------------------------------------------------------------");
 
-            for (int i = 1; i <= cantColumnas; i++) {
-                System.out.print(meta.getColumnName(i));
-                if (i < cantColumnas) {
-                    System.out.print(" | ");
-                }
-            }
-            System.out.println("\n--------------------------------------------------------------------------------------------------------");
-
-            boolean hayRegistros = false;
-            while (rs.next()) {
-                hayRegistros = true;
-                for (int i = 1; i <= cantColumnas; i++) {
-                    Object valor = rs.getObject(i);
-                    if ("fecha_devolucion_real".equalsIgnoreCase(meta.getColumnName(i)) && valor == null) {
-                        valor = "Pendiente";
-                    }
-                    System.out.print(valor);
-                    if (i < cantColumnas) {
-                        System.out.print(" | ");
-                    }
-                }
-                System.out.println();
-            }
-
-            if (!hayRegistros) {
+            if (filas.isEmpty()) {
                 System.out.println("No hay préstamos registrados.");
+            } else {
+                for (Object[] fila : filas) {
+                    Object devReal = fila[6];
+                    if (devReal == null || devReal.toString().isBlank()) {
+                        devReal = "Pendiente";
+                    }
+                    System.out.println(fila[0] + " | "
+                            + fila[1] + " | "
+                            + fila[2] + " | "
+                            + fila[3] + " | "
+                            + fila[4] + " | "
+                            + fila[5] + " | "
+                            + devReal);
+                }
             }
-        } catch (SQLException e) {
+        } catch (Exception e) {
             System.out.println("Error al listar préstamos: " + e.getMessage());
+        } finally {
+            if (session != null && session.isOpen()) {
+                session.close();
+            }
         }
     }
 
     public static void registrarPrestamo(int idSocio, String isbn, int nroEjemplar, String fechaPrestamo, String fechaPrevista) {
-        String sqlInsert = "INSERT INTO `PRESTAMO` (`id_socio`, `ISBN`, `nro_ejemplar`, `fecha_prestamo`, `fecha_devolucion_prevista`, `fecha_devolucion_real`) VALUES (?, ?, ?, ?, ?, NULL)";
-        String sqlEstado = "UPDATE `EJEMPLAR` SET `estado` = 'Prestado' WHERE `ISBN` = ? AND `nro_ejemplar` = ?";
-
         boolean puedeRegistrar = true;
-        Date sqlFechaPrestamo = null;
-        Date sqlFechaPrevista = null;
+        LocalDate ldPrestamo = null;
+        LocalDate ldPrevista = null;
 
         if (isbn == null || isbn.isBlank()) {
             System.out.println("El ISBN no puede estar vacío.");
@@ -165,13 +184,10 @@ public class Prestamo {
         if (puedeRegistrar) {
             try {
                 DateTimeFormatter formato = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-                LocalDate ldPrestamo = LocalDate.parse(fechaPrestamo, formato);
-                LocalDate ldPrevista = LocalDate.parse(fechaPrevista, formato);
+                ldPrestamo = LocalDate.parse(fechaPrestamo, formato);
+                ldPrevista = LocalDate.parse(fechaPrevista, formato);
 
-                sqlFechaPrestamo = Date.valueOf(ldPrestamo);//tipo fecha
-                sqlFechaPrevista = Date.valueOf(ldPrevista);
-
-                if (sqlFechaPrevista.before(sqlFechaPrestamo)) {
+                if (ldPrevista.isBefore(ldPrestamo)) {
                     System.out.println("La fecha prevista de devolución no puede ser anterior a la fecha del préstamo.");
                     puedeRegistrar = false;
                 }
@@ -182,96 +198,99 @@ public class Prestamo {
         }
 
         if (puedeRegistrar) {
-            try (Connection con = Conexion.conectar(); PreparedStatement psInsert = con.prepareStatement(sqlInsert, Statement.RETURN_GENERATED_KEYS); PreparedStatement psEstado = con.prepareStatement(sqlEstado)) {
+            Session session = null;
+            Transaction tx = null;
+            try {
+                session = HibernateUtil.getCurrentSession();
+                tx = session.beginTransaction();
 
-                psInsert.setInt(1, idSocio);
-                psInsert.setString(2, isbn);
-                psInsert.setInt(3, nroEjemplar);
-                psInsert.setDate(4, sqlFechaPrestamo);
-                psInsert.setDate(5, sqlFechaPrevista);
-
-                int filas = psInsert.executeUpdate();
-                if (filas == 0) {
-                    System.out.println("No se pudo registrar el préstamo.");
+                Ejemplar ejemplar = session.get(Ejemplar.class, new Ejemplar.EjemplarId(isbn, nroEjemplar));
+                if (ejemplar == null) {
+                    tx.rollback();
+                    System.out.println("No existe el ejemplar #" + nroEjemplar + " del ISBN " + isbn + ".");
+                } else if (!"Disponible".equalsIgnoreCase(ejemplar.getEstado())) {
+                    tx.rollback();
+                    System.out.println("El ejemplar #" + nroEjemplar + " no está disponible (estado actual: " + ejemplar.getEstado() + ").");
                 } else {
-                    psEstado.setString(1, isbn);
-                    psEstado.setInt(2, nroEjemplar);
-                    psEstado.executeUpdate();
+                    Prestamo nuevo = new Prestamo(
+                            0,
+                            idSocio,
+                            isbn,
+                            nroEjemplar,
+                            ldPrestamo.toString(),
+                            ldPrevista.toString(),
+                            null
+                    );
+                    session.persist(nuevo);
 
-                    try (ResultSet keys = psInsert.getGeneratedKeys()) {
-                        if (keys.next()) {
-                            System.out.println("Préstamo registrado correctamente con ID: " + keys.getInt(1));
-                        } else {
-                            System.out.println("Préstamo registrado correctamente.");
-                        }
-                    }
+                    ejemplar.setEstado("Prestado");
+                    session.merge(ejemplar);
+
+                    tx.commit();
+                    System.out.println("Préstamo registrado correctamente con ID: " + nuevo.getIdPrestamo());
                 }
-            } catch (SQLIntegrityConstraintViolationException e) {
+            } catch (ConstraintViolationException e) {
+                if (tx != null && tx.isActive()) {
+                    tx.rollback();
+                }
                 System.out.println("No se pudo registrar el préstamo por una restricción de integridad en la base.");
-            } catch (SQLException e) {
+            } catch (Exception e) {
+                if (tx != null && tx.isActive()) {
+                    tx.rollback();
+                }
                 System.out.println("Error al registrar préstamo: " + e.getMessage());
+            } finally {
+                if (session != null && session.isOpen()) {
+                    session.close();
+                }
             }
         }
     }
 
     public static void registrarDevolucion(int idPrestamo) {
-        String sqlBuscar = "SELECT `ISBN`, `nro_ejemplar`, `fecha_devolucion_real` FROM `PRESTAMO` WHERE `id_prestamo` = ?";
-        String sqlUpdatePrestamo = "UPDATE `PRESTAMO` SET `fecha_devolucion_real` = ? WHERE `id_prestamo` = ?";
-        String sqlUpdateEjemplar = "UPDATE `EJEMPLAR` SET `estado` = 'Disponible' WHERE `ISBN` = ? AND `nro_ejemplar` = ?";
+        Session session = null;
+        Transaction tx = null;
 
-        String isbn = null;
-        int nroEjemplar = 0;
-        boolean puedeDevolver = true;
+        try {
+            session = HibernateUtil.getCurrentSession();
+            tx = session.beginTransaction();
 
-        try (Connection con = Conexion.conectar()) {
-            try (PreparedStatement psBuscar = con.prepareStatement(sqlBuscar)) {
-                psBuscar.setInt(1, idPrestamo);
+            Prestamo prestamo = session.get(Prestamo.class, idPrestamo);
+            if (prestamo == null) {
+                tx.rollback();
+                System.out.println("No existe un préstamo con el ID: " + idPrestamo);
+            } else if (prestamo.getFechaDevolucionReal() != null && !prestamo.getFechaDevolucionReal().isBlank()) {
+                tx.rollback();
+                System.out.println("El préstamo #" + idPrestamo + " ya fue devuelto el " + prestamo.getFechaDevolucionReal() + ".");
+            } else {
+                String fechaActual = LocalDate.now().toString();
+                prestamo.setFechaDevolucionReal(fechaActual);
+                session.merge(prestamo);
 
-                try (ResultSet rs = psBuscar.executeQuery()) {
-                    if (!rs.next()) {
-                        System.out.println("No existe un préstamo con el ID: " + idPrestamo);
-                        puedeDevolver = false;
-                    } else {
-                        Date fechaRealExistente = rs.getDate("fecha_devolucion_real");
-                        if (fechaRealExistente != null) {
-                            System.out.println("El préstamo #" + idPrestamo + " ya fue devuelto el " + fechaRealExistente + ".");
-                            puedeDevolver = false;
-                        } else {
-                            isbn = rs.getString("ISBN");
-                            nroEjemplar = rs.getInt("nro_ejemplar");
-                        }
-                    }
+                Ejemplar ejemplar = session.get(Ejemplar.class,
+                        new Ejemplar.EjemplarId(prestamo.getIsbn(), prestamo.getNroEjemplar()));
+                if (ejemplar != null) {
+                    ejemplar.setEstado("Disponible");
+                    session.merge(ejemplar);
                 }
+
+                tx.commit();
+                System.out.println("Devolución registrada correctamente (fecha: " + fechaActual + ").");
             }
-
-            if (puedeDevolver) {
-                Date fechaActual = Date.valueOf(LocalDate.now());
-                con.setAutoCommit(false);
-
-                try (PreparedStatement psUpdatePrestamo = con.prepareStatement(sqlUpdatePrestamo); PreparedStatement psUpdateEjemplar = con.prepareStatement(sqlUpdateEjemplar)) {
-
-                    psUpdatePrestamo.setDate(1, fechaActual);
-                    psUpdatePrestamo.setInt(2, idPrestamo);
-                    psUpdatePrestamo.executeUpdate();
-
-                    psUpdateEjemplar.setString(1, isbn);
-                    psUpdateEjemplar.setInt(2, nroEjemplar);
-                    psUpdateEjemplar.executeUpdate();
-
-                    con.commit();
-                    System.out.println("Devolución registrada correctamente (fecha: " + fechaActual + ").");
-                } catch (SQLIntegrityConstraintViolationException e) {
-                    con.rollback();
-                    System.out.println("No se pudo registrar la devolución por una restricción de integridad en la base.");
-                } catch (SQLException e) {
-                    con.rollback();
-                    System.out.println("Error al registrar devolución: " + e.getMessage());
-                } finally {
-                    con.setAutoCommit(true);
-                }
+        } catch (ConstraintViolationException e) {
+            if (tx != null && tx.isActive()) {
+                tx.rollback();
             }
-        } catch (SQLException e) {
-            System.out.println("Error al consultar o registrar devolución: " + e.getMessage());
+            System.out.println("No se pudo registrar la devolución por una restricción de integridad en la base.");
+        } catch (Exception e) {
+            if (tx != null && tx.isActive()) {
+                tx.rollback();
+            }
+            System.out.println("Error al registrar devolución: " + e.getMessage());
+        } finally {
+            if (session != null && session.isOpen()) {
+                session.close();
+            }
         }
     }
 }

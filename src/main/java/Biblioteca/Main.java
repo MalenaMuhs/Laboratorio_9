@@ -1,14 +1,17 @@
 package Biblioteca;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Scanner;
 
 public class Main {
 
+    private static final DateTimeFormatter FORMATO_FECHA_DMY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
     public static void main(String[] args) {
         System.out.println("Sistema de Gestión de Biblioteca");
-        Conexion.probarConexion();
+        HibernateUtil.getCurrentSession();
 
         Scanner sc = new Scanner(System.in);
         int opcionPrincipal = -1;
@@ -47,6 +50,7 @@ public class Main {
             }
         }
 
+        HibernateUtil.closeSession();
         sc.close();
     }
 
@@ -92,6 +96,19 @@ public class Main {
                 return texto;
             } catch (DateTimeParseException e) {
                 System.out.println("Fecha inválida. Use el formato AAAA-MM-DD (ejemplo: 2026-05-01).");
+            }
+        }
+    }
+
+    private static String leerFechaDdMmAyyy(Scanner sc, String prompt) {
+        while (true) {
+            System.out.print(prompt);
+            String texto = sc.nextLine().trim();
+            try {
+                LocalDate.parse(texto, FORMATO_FECHA_DMY);
+                return texto;
+            } catch (DateTimeParseException e) {
+                System.out.println("Fecha inválida. Use el formato DD/MM/AAAA (ejemplo: 17/12/2026).");
             }
         }
     }
@@ -176,6 +193,10 @@ public class Main {
                         }
                     }
                     break;
+                case 0:
+                    break;
+                default:
+                    System.out.println("Opción no válida.");
             }
         }
     }
@@ -296,8 +317,8 @@ public class Main {
                     int idSocio = leerEnteroPositivo(sc, "ID del socio: ");
                     String isbn = leerTextoNoVacio(sc, "ISBN del libro: ");
                     int nroEj = leerEnteroPositivo(sc, "Número de ejemplar: ");
-                    String fPrest = leerFechaValida(sc, "Fecha del préstamo (AAAA-MM-DD): ");
-                    String fPrev = leerFechaValida(sc, "Fecha prevista de devolución (AAAA-MM-DD): ");
+                    String fPrest = leerFechaDdMmAyyy(sc, "Fecha del préstamo (DD/MM/AAAA): ");
+                    String fPrev = leerFechaDdMmAyyy(sc, "Fecha prevista de devolución (DD/MM/AAAA): ");
                     Prestamo.registrarPrestamo(idSocio, isbn, nroEj, fPrest, fPrev);
                     break;
                 case 2:

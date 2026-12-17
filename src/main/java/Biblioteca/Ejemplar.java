@@ -1,15 +1,78 @@
 package Biblioteca;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.SQLIntegrityConstraintViolationException;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.IdClass;
+import jakarta.persistence.Table;
+import java.io.Serializable;
+import java.util.List;
+import java.util.Objects;
+import org.hibernate.Session;
+import org.hibernate.Transaction;
+import org.hibernate.exception.ConstraintViolationException;
 
+@Entity
+@Table(name = "EJEMPLAR")
+@IdClass(Ejemplar.EjemplarId.class)
 public class Ejemplar {
 
+    public static class EjemplarId implements Serializable {
+
+        private String isbn;
+        private int nroEjemplar;
+
+        public EjemplarId() {
+        }
+
+        public EjemplarId(String isbn, int nroEjemplar) {
+            this.isbn = isbn;
+            this.nroEjemplar = nroEjemplar;
+        }
+
+        public String getIsbn() {
+            return isbn;
+        }
+
+        public void setIsbn(String isbn) {
+            this.isbn = isbn;
+        }
+
+        public int getNroEjemplar() {
+            return nroEjemplar;
+        }
+
+        public void setNroEjemplar(int nroEjemplar) {
+            this.nroEjemplar = nroEjemplar;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) {
+                return true;
+            }
+            if (!(o instanceof EjemplarId)) {
+                return false;
+            }
+            EjemplarId that = (EjemplarId) o;
+            return nroEjemplar == that.nroEjemplar && Objects.equals(isbn, that.isbn);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(isbn, nroEjemplar);
+        }
+    }
+
+    @Id
+    @Column(name = "ISBN", nullable = false, length = 30)
     private String isbn;
+
+    @Id
+    @Column(name = "nro_ejemplar", nullable = false)
     private int nroEjemplar;
+
+    @Column(name = "estado", nullable = false)
     private String estado;
 
     public Ejemplar() {
@@ -26,51 +89,50 @@ public class Ejemplar {
     }
 
     public static boolean existeEjemplar(String isbn, int nroEjemplar) {
-        String sql = "SELECT 1 FROM `EJEMPLAR` WHERE `ISBN` = ? AND `nro_ejemplar` = ?";
         boolean existe = false;
+        Session session = null;
 
-        try (Connection con = Conexion.conectar();
-             PreparedStatement ps = con.prepareStatement(sql)) {
-
-            ps.setString(1, isbn);
-            ps.setInt(2, nroEjemplar);
-
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    existe = true;
-                }
-            }
-        } catch (SQLException e) {
+        try {
+            session = HibernateUtil.getCurrentSession();
+            session.beginTransaction();
+            Ejemplar ej = session.get(Ejemplar.class, new EjemplarId(isbn, nroEjemplar));
+            session.getTransaction().commit();
+            existe = (ej != null);
+        } catch (Exception e) {
             System.out.println("Error al verificar ejemplar: " + e.getMessage());
+        } finally {
+            if (session != null && session.isOpen()) {
+                session.close();
+            }
         }
 
         return existe;
     }
 
     public static String obtenerEstado(String isbn, int nroEjemplar) {
-        String sql = "SELECT `estado` FROM `EJEMPLAR` WHERE `ISBN` = ? AND `nro_ejemplar` = ?";
         String estado = null;
+        Session session = null;
 
-        try (Connection con = Conexion.conectar();
-             PreparedStatement ps = con.prepareStatement(sql)) {
-
-            ps.setString(1, isbn);
-            ps.setInt(2, nroEjemplar);
-
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    estado = rs.getString("estado");
-                }
+        try {
+            session = HibernateUtil.getCurrentSession();
+            session.beginTransaction();
+            Ejemplar ej = session.get(Ejemplar.class, new EjemplarId(isbn, nroEjemplar));
+            session.getTransaction().commit();
+            if (ej != null) {
+                estado = ej.getEstado();
             }
-        } catch (SQLException e) {
+        } catch (Exception e) {
             System.out.println("Error al consultar estado del ejemplar: " + e.getMessage());
+        } finally {
+            if (session != null && session.isOpen()) {
+                session.close();
+            }
         }
 
         return estado;
     }
 
     public static void listarPorLibro(String isbn) {
-        String sql = "SELECT `ISBN`, `nro_ejemplar`, `estado` FROM `EJEMPLAR` WHERE `ISBN` = ? ORDER BY `nro_ejemplar`";
         boolean puedeListar = true;
         Libro libro = null;
 
@@ -86,39 +148,38 @@ public class Ejemplar {
         }
 
         if (puedeListar) {
-            try (Connection con = Conexion.conectar();
-                 PreparedStatement ps = con.prepareStatement(sql)) {
+            Session session = null;
+            try {
+                session = HibernateUtil.getCurrentSession();
+                session.beginTransaction();
+                List<Ejemplar> ejemplares = session.createQuery(
+                                "FROM Ejemplar e WHERE e.isbn = :isbn ORDER BY e.nroEjemplar", Ejemplar.class)
+                        .setParameter("isbn", isbn)
+                        .getResultList();
+                session.getTransaction().commit();
 
-                ps.setString(1, isbn);
+                System.out.println("\nLibro: " + libro.getTitulo() + "\n");
+                System.out.printf("%-12s %s%n", "Ejemplar", "Estado");
+                System.out.println("-------------------------");
 
-                try (ResultSet rs = ps.executeQuery()) {
-                    System.out.println("\nLibro: " + libro.getTitulo() + "\n");
-                    System.out.printf("%-12s %s%n", "Ejemplar", "Estado");
-                    System.out.println("-------------------------");
-
-                    boolean hay = false;
-                    while (rs.next()) {
-                        hay = true;
-                        Ejemplar ej = new Ejemplar(
-                                rs.getString("ISBN"),
-                                rs.getInt("nro_ejemplar"),
-                                rs.getString("estado")
-                        );
+                if (ejemplares.isEmpty()) {
+                    System.out.println("No hay ejemplares registrados para ese libro.");
+                } else {
+                    for (Ejemplar ej : ejemplares) {
                         ej.mostrarInfo();
                     }
-
-                    if (!hay) {
-                        System.out.println("No hay ejemplares registrados para ese libro.");
-                    }
                 }
-            } catch (SQLException e) {
+            } catch (Exception e) {
                 System.out.println("Error al listar ejemplares: " + e.getMessage());
+            } finally {
+                if (session != null && session.isOpen()) {
+                    session.close();
+                }
             }
         }
     }
 
     public static void agregarEjemplar(String isbn, int nroEjemplar) {
-        String sql = "INSERT INTO `EJEMPLAR` (`ISBN`, `nro_ejemplar`, `estado`) VALUES (?, ?, ?)";
         boolean puedeAgregar = true;
 
         if (isbn == null || isbn.isBlank()) {
@@ -133,29 +194,34 @@ public class Ejemplar {
         }
 
         if (puedeAgregar) {
-            try (Connection con = Conexion.conectar();
-                 PreparedStatement ps = con.prepareStatement(sql)) {
-
-                ps.setString(1, isbn);
-                ps.setInt(2, nroEjemplar);
-                ps.setString(3, "Disponible");
-
-                int filas = ps.executeUpdate();
-                if (filas > 0) {
-                    System.out.println("Ejemplar agregado correctamente con estado Disponible.");
-                } else {
-                    System.out.println("No se pudo agregar el ejemplar.");
+            Session session = null;
+            Transaction tx = null;
+            try {
+                session = HibernateUtil.getCurrentSession();
+                tx = session.beginTransaction();
+                Ejemplar nuevo = new Ejemplar(isbn, nroEjemplar, "Disponible");
+                session.persist(nuevo);
+                tx.commit();
+                System.out.println("Ejemplar agregado correctamente con estado Disponible.");
+            } catch (ConstraintViolationException e) {
+                if (tx != null && tx.isActive()) {
+                    tx.rollback();
                 }
-            } catch (SQLIntegrityConstraintViolationException e) {
                 System.out.println("Ya existe ese número de ejemplar para el libro indicado.");
-            } catch (SQLException e) {
+            } catch (Exception e) {
+                if (tx != null && tx.isActive()) {
+                    tx.rollback();
+                }
                 System.out.println("Error al agregar ejemplar: " + e.getMessage());
+            } finally {
+                if (session != null && session.isOpen()) {
+                    session.close();
+                }
             }
         }
     }
 
     public static void actualizarEstado(String isbn, int nroEjemplar, String nuevoEstado) {
-        String sql = "UPDATE `EJEMPLAR` SET `estado` = ? WHERE `ISBN` = ? AND `nro_ejemplar` = ?";
         String estadoNormalizado = null;
         boolean puedeActualizar = true;
 
@@ -182,27 +248,35 @@ public class Ejemplar {
         }
 
         if (puedeActualizar) {
-            try (Connection con = Conexion.conectar();
-                 PreparedStatement ps = con.prepareStatement(sql)) {
-
-                ps.setString(1, estadoNormalizado);
-                ps.setString(2, isbn);
-                ps.setInt(3, nroEjemplar);
-
-                int filas = ps.executeUpdate();
-                if (filas > 0) {
+            Session session = null;
+            Transaction tx = null;
+            try {
+                session = HibernateUtil.getCurrentSession();
+                tx = session.beginTransaction();
+                Ejemplar ej = session.get(Ejemplar.class, new EjemplarId(isbn, nroEjemplar));
+                if (ej != null) {
+                    ej.setEstado(estadoNormalizado);
+                    session.merge(ej);
+                    tx.commit();
                     System.out.println("Estado del ejemplar actualizado a " + estadoNormalizado + ".");
                 } else {
+                    tx.rollback();
                     System.out.println("No se encontró ese ejemplar.");
                 }
-            } catch (SQLException e) {
+            } catch (Exception e) {
+                if (tx != null && tx.isActive()) {
+                    tx.rollback();
+                }
                 System.out.println("Error al actualizar estado: " + e.getMessage());
+            } finally {
+                if (session != null && session.isOpen()) {
+                    session.close();
+                }
             }
         }
     }
 
     public static void eliminarEjemplar(String isbn, int nroEjemplar) {
-        String sql = "DELETE FROM `EJEMPLAR` WHERE `ISBN` = ? AND `nro_ejemplar` = ?";
         boolean puedeEliminar = true;
 
         if (isbn == null || isbn.isBlank()) {
@@ -214,27 +288,38 @@ public class Ejemplar {
         }
 
         if (puedeEliminar) {
-            try (Connection con = Conexion.conectar();
-                 PreparedStatement ps = con.prepareStatement(sql)) {
-
-                ps.setString(1, isbn);
-                ps.setInt(2, nroEjemplar);
-
-                int filas = ps.executeUpdate();
-                if (filas > 0) {
+            Session session = null;
+            Transaction tx = null;
+            try {
+                session = HibernateUtil.getCurrentSession();
+                tx = session.beginTransaction();
+                Ejemplar ej = session.get(Ejemplar.class, new EjemplarId(isbn, nroEjemplar));
+                if (ej != null) {
+                    session.remove(ej);
+                    tx.commit();
                     System.out.println("Ejemplar eliminado correctamente.");
                 } else {
+                    tx.rollback();
                     System.out.println("No se encontró ese ejemplar.");
                 }
-            } catch (SQLIntegrityConstraintViolationException e) {
+            } catch (ConstraintViolationException e) {
+                if (tx != null && tx.isActive()) {
+                    tx.rollback();
+                }
                 System.out.println("No se puede eliminar el ejemplar porque tiene préstamos asociados.");
-            } catch (SQLException e) {
+            } catch (Exception e) {
+                if (tx != null && tx.isActive()) {
+                    tx.rollback();
+                }
                 System.out.println("Error al eliminar ejemplar: " + e.getMessage());
+            } finally {
+                if (session != null && session.isOpen()) {
+                    session.close();
+                }
             }
         }
     }
 
-    //get set y tostring
     public String getIsbn() {
         return isbn;
     }
@@ -263,5 +348,4 @@ public class Ejemplar {
     public String toString() {
         return "Ejemplar{" + "isbn=" + isbn + ", nroEjemplar=" + nroEjemplar + ", estado=" + estado + '}';
     }
-
 }

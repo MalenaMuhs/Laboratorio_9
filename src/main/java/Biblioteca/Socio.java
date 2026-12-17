@@ -1,22 +1,40 @@
 package Biblioteca;
 
-import java.sql.Connection;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import java.sql.Date;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
-import java.sql.SQLException;
-import java.sql.SQLIntegrityConstraintViolationException;
-import java.sql.Statement;
+import java.util.List;
+import org.hibernate.Session;
+import org.hibernate.Transaction;
+import org.hibernate.exception.ConstraintViolationException;
 
+//mapeo de la clase
+@Entity
+@Table(name = "SOCIO")
 public class Socio {
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "id_socio")
     private int idSocio;
+
+    @Column(name = "nombre", nullable = false)
     private String nombre;
+
+    @Column(name = "DNI", nullable = false, unique = true)
     private String dni;
+
+    @Column(name = "telefono", nullable = false)
     private String telefono;
+
+    @Column(name = "fecha_alta", nullable = false)
     private String fechaAlta;
 
+    //constructores, get y set
     public Socio() {
     }
 
@@ -84,48 +102,40 @@ public class Socio {
                 this.fechaAlta);
     }
 
+    //metodos
     public static void listarSocios() {
-        String sql = "SELECT `id_socio`, `nombre`, `DNI`, `telefono`, `fecha_alta` FROM `SOCIO` ORDER BY `id_socio`";
-
-        try (Connection con = Conexion.conectar();
-             PreparedStatement ps = con.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-
-            ResultSetMetaData meta = rs.getMetaData();
-            int cantColumnas = meta.getColumnCount();
+        Session session = null;//abro para hacer loas operaciones
+        try {
+            session = HibernateUtil.getCurrentSession();//conecto
+            session.beginTransaction();
+            List<Socio> socios = session.createQuery("FROM Socio ORDER BY idSocio", Socio.class).getResultList();
+            session.getTransaction().commit();
 
             System.out.println("\n--- LISTADO DE SOCIOS ---");
+            System.out.println("id_socio | nombre | DNI | telefono | fecha_alta");
+            System.out.println("--------------------------------------------------------------------------");
 
-            for (int i = 1; i <= cantColumnas; i++) {
-                System.out.print(meta.getColumnLabel(i));
-                if (i < cantColumnas) {
-                    System.out.print(" | ");
-                }
-            }
-            System.out.println("\n--------------------------------------------------------------------------");
-
-            boolean hayRegistros = false;
-            while (rs.next()) {
-                hayRegistros = true;
-                for (int i = 1; i <= cantColumnas; i++) {
-                    System.out.print(rs.getObject(i));
-                    if (i < cantColumnas) {
-                        System.out.print(" | ");
-                    }
-                }
-                System.out.println();
-            }
-
-            if (!hayRegistros) {
+            if (socios.isEmpty()) {
                 System.out.println("No hay socios registrados.");
+            } else {
+                for (Socio s : socios) {
+                    System.out.println(s.getIdSocio() + " | "
+                            + s.getNombre() + " | "
+                            + s.getDni() + " | "
+                            + s.getTelefono() + " | "
+                            + s.getFechaAlta());
+                }
             }
-        } catch (SQLException e) {
+        } catch (Exception e) {
             System.out.println("Error al listar socios: " + e.getMessage());
+        } finally {
+            if (session != null && session.isOpen()) {
+                session.close();
+            }
         }
     }
 
     public static void buscarPorDni(String dniBuscado) {
-        String sql = "SELECT `id_socio`, `nombre`, `DNI`, `telefono`, `fecha_alta` FROM `SOCIO` WHERE `DNI` = ?";
         boolean puedeBuscar = true;
 
         if (dniBuscado == null || dniBuscado.isBlank()) {
@@ -134,131 +144,110 @@ public class Socio {
         }
 
         if (puedeBuscar) {
-            try (Connection con = Conexion.conectar();
-                 PreparedStatement ps = con.prepareStatement(sql)) {
+            Session session = null;
+            try {
+                session = HibernateUtil.getCurrentSession();
+                session.beginTransaction();
+                Socio s = session.createQuery("FROM Socio WHERE dni = :dni", Socio.class)
+                        .setParameter("dni", dniBuscado)
+                        .uniqueResultOptional()
+                        .orElse(null);
+                session.getTransaction().commit();
 
-                ps.setString(1, dniBuscado);
-
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next()) {
-                        Socio s = new Socio(
-                                rs.getInt("id_socio"),
-                                rs.getString("nombre"),
-                                rs.getString("DNI"),
-                                rs.getString("telefono"),
-                                rs.getString("fecha_alta")
-                        );
-                        System.out.println("\nSocio encontrado:");
-                        System.out.println("ID:         " + s.getIdSocio());
-                        System.out.println("Nombre:     " + s.getNombre());
-                        System.out.println("DNI:        " + s.getDni());
-                        System.out.println("Teléfono:   " + s.getTelefono());
-                        System.out.println("Fecha alta: " + s.getFechaAlta());
-                    } else {
-                        System.out.println("No se encontró un socio con ese DNI.");
-                    }
+                if (s != null) {
+                    System.out.println("\nSocio encontrado:");
+                    System.out.println("ID:         " + s.getIdSocio());
+                    System.out.println("Nombre:     " + s.getNombre());
+                    System.out.println("DNI:        " + s.getDni());
+                    System.out.println("Teléfono:   " + s.getTelefono());
+                    System.out.println("Fecha alta: " + s.getFechaAlta());
+                } else {
+                    System.out.println("No se encontró un socio con ese DNI.");
                 }
-            } catch (SQLException e) {
+            } catch (Exception e) {
                 System.out.println("Error al buscar socio: " + e.getMessage());
+            } finally {
+                if (session != null && session.isOpen()) {
+                    session.close();
+                }
             }
         }
     }
 
     public static Socio obtenerPorId(int idSocio) {
-        String sql = "SELECT `id_socio`, `nombre`, `DNI`, `telefono`, `fecha_alta` FROM `SOCIO` WHERE `id_socio` = ?";
         Socio socio = null;
+        Session session = null;
 
-        try (Connection con = Conexion.conectar();
-             PreparedStatement ps = con.prepareStatement(sql)) {
-
-            ps.setInt(1, idSocio);
-
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    socio = new Socio(
-                            rs.getInt("id_socio"),
-                            rs.getString("nombre"),
-                            rs.getString("DNI"),
-                            rs.getString("telefono"),
-                            rs.getString("fecha_alta")
-                    );
-                }
-            }
-        } catch (SQLException e) {
+        try {
+            session = HibernateUtil.getCurrentSession();
+            session.beginTransaction();
+            socio = session.get(Socio.class, idSocio);
+            session.getTransaction().commit();
+        } catch (Exception e) {
             System.out.println("Error al consultar socio: " + e.getMessage());
+        } finally {
+            if (session != null && session.isOpen()) {
+                session.close();
+            }
         }
 
         return socio;
     }
 
     public static boolean existeSocioPorId(int idSocio) {
-        String sql = "SELECT 1 FROM `SOCIO` WHERE `id_socio` = ?";
-        boolean existe = false;
-
-        try (Connection con = Conexion.conectar();
-             PreparedStatement ps = con.prepareStatement(sql)) {
-
-            ps.setInt(1, idSocio);
-
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    existe = true;
-                }
-            }
-        } catch (SQLException e) {
-            System.out.println("Error al verificar socio: " + e.getMessage());
-        }
-
-        return existe;
+        return obtenerPorId(idSocio) != null;
     }
 
     public static boolean existeDni(String dni) {
-        String sql = "SELECT 1 FROM `SOCIO` WHERE `DNI` = ?";
         boolean existe = false;
+        Session session = null;
 
-        try (Connection con = Conexion.conectar();
-             PreparedStatement ps = con.prepareStatement(sql)) {
-
-            ps.setString(1, dni);
-
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    existe = true;
-                }
-            }
-        } catch (SQLException e) {
+        try {
+            session = HibernateUtil.getCurrentSession();
+            session.beginTransaction();
+            Long cantidad = session.createQuery("SELECT COUNT(s) FROM Socio s WHERE s.dni = :dni", Long.class)
+                    .setParameter("dni", dni)
+                    .uniqueResult();
+            session.getTransaction().commit();
+            existe = cantidad != null && cantidad > 0;
+        } catch (Exception e) {
             System.out.println("Error al verificar DNI: " + e.getMessage());
+        } finally {
+            if (session != null && session.isOpen()) {
+                session.close();
+            }
         }
 
         return existe;
     }
 
     public static boolean tienePrestamos(int idSocio) {
-        String sql = "SELECT COUNT(*) FROM `PRESTAMO` WHERE `id_socio` = ?";
         boolean tiene = false;
+        Session session = null;
 
-        try (Connection con = Conexion.conectar();
-             PreparedStatement ps = con.prepareStatement(sql)) {
-
-            ps.setInt(1, idSocio);
-
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    tiene = rs.getInt(1) > 0;
-                }
-            }
-        } catch (SQLException e) {
+        try {
+            session = HibernateUtil.getCurrentSession();
+            session.beginTransaction();
+            Long cantidad = session.createQuery(
+                            "SELECT COUNT(p) FROM Prestamo p WHERE p.socio.idSocio = :idSocio", Long.class)
+                    .setParameter("idSocio", idSocio)
+                    .uniqueResult();
+            session.getTransaction().commit();
+            tiene = cantidad != null && cantidad > 0;
+        } catch (Exception e) {
             System.out.println("Error al verificar préstamos del socio: " + e.getMessage());
             tiene = true;
+        } finally {
+            if (session != null && session.isOpen()) {
+                session.close();
+            }
         }
 
         return tiene;
     }
 
     public static void agregarSocio(Socio nuevo) {
-        String sql = "INSERT INTO `SOCIO` (`nombre`, `DNI`, `telefono`, `fecha_alta`) VALUES (?, ?, ?, ?)";
         boolean datosValidos = true;
-        Date fechaSql = null;
 
         if (nuevo == null) {
             System.out.println("El socio no puede ser nulo.");
@@ -274,7 +263,7 @@ public class Socio {
             datosValidos = false;
         } else {
             try {
-                fechaSql = Date.valueOf(nuevo.getFechaAlta());
+                Date.valueOf(nuevo.getFechaAlta());
             } catch (IllegalArgumentException e) {
                 System.out.println("Formato de fecha inválido. Debe usar AAAA-MM-DD.");
                 datosValidos = false;
@@ -282,36 +271,34 @@ public class Socio {
         }
 
         if (datosValidos) {
-            try (Connection con = Conexion.conectar();
-                 PreparedStatement ps = con.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-
-                ps.setString(1, nuevo.getNombre());
-                ps.setString(2, nuevo.getDni());
-                ps.setString(3, nuevo.getTelefono());
-                ps.setDate(4, fechaSql);
-
-                int filas = ps.executeUpdate();
-                if (filas > 0) {
-                    try (ResultSet keys = ps.getGeneratedKeys()) {
-                        if (keys.next()) {
-                            System.out.println("Socio agregado correctamente con ID: " + keys.getInt(1));
-                        } else {
-                            System.out.println("Socio agregado correctamente.");
-                        }
-                    }
-                } else {
-                    System.out.println("No se pudo agregar el socio.");
+            Session session = null;
+            Transaction tx = null;
+            try {
+                session = HibernateUtil.getCurrentSession();
+                tx = session.beginTransaction();
+                nuevo.setIdSocio(0);
+                session.persist(nuevo);
+                tx.commit();
+                System.out.println("Socio agregado correctamente con ID: " + nuevo.getIdSocio());
+            } catch (ConstraintViolationException e) {
+                if (tx != null && tx.isActive()) {
+                    tx.rollback();
                 }
-            } catch (SQLIntegrityConstraintViolationException e) {
                 System.out.println("Ya existe un socio registrado con ese DNI.");
-            } catch (SQLException e) {
+            } catch (Exception e) {
+                if (tx != null && tx.isActive()) {
+                    tx.rollback();
+                }
                 System.out.println("Error al agregar socio: " + e.getMessage());
+            } finally {
+                if (session != null && session.isOpen()) {
+                    session.close();
+                }
             }
         }
     }
 
     public static void actualizarSocio(int idSocio, String nuevoNombre, String nuevoTelefono) {
-        String sql = "UPDATE `SOCIO` SET `nombre` = ?, `telefono` = ? WHERE `id_socio` = ?";
         boolean datosValidos = true;
 
         if (nuevoNombre == null || nuevoNombre.isBlank()
@@ -321,27 +308,36 @@ public class Socio {
         }
 
         if (datosValidos) {
-            try (Connection con = Conexion.conectar();
-                 PreparedStatement ps = con.prepareStatement(sql)) {
-
-                ps.setString(1, nuevoNombre);
-                ps.setString(2, nuevoTelefono);
-                ps.setInt(3, idSocio);
-
-                int filas = ps.executeUpdate();
-                if (filas > 0) {
+            Session session = null;
+            Transaction tx = null;
+            try {
+                session = HibernateUtil.getCurrentSession();
+                tx = session.beginTransaction();
+                Socio socio = session.get(Socio.class, idSocio);
+                if (socio != null) {
+                    socio.setNombre(nuevoNombre);
+                    socio.setTelefono(nuevoTelefono);
+                    session.merge(socio);
+                    tx.commit();
                     System.out.println("Socio actualizado correctamente.");
                 } else {
+                    tx.rollback();
                     System.out.println("No se encontró un socio con ese ID.");
                 }
-            } catch (SQLException e) {
+            } catch (Exception e) {
+                if (tx != null && tx.isActive()) {
+                    tx.rollback();
+                }
                 System.out.println("Error al actualizar socio: " + e.getMessage());
+            } finally {
+                if (session != null && session.isOpen()) {
+                    session.close();
+                }
             }
         }
     }
 
     public static void eliminarSocio(int idSocio) {
-        String sql = "DELETE FROM `SOCIO` WHERE `id_socio` = ?";
         boolean puedeEliminar = true;
 
         if (!existeSocioPorId(idSocio)) {
@@ -353,21 +349,34 @@ public class Socio {
         }
 
         if (puedeEliminar) {
-            try (Connection con = Conexion.conectar();
-                 PreparedStatement ps = con.prepareStatement(sql)) {
-
-                ps.setInt(1, idSocio);
-
-                int filas = ps.executeUpdate();
-                if (filas > 0) {
+            Session session = null;
+            Transaction tx = null;
+            try {
+                session = HibernateUtil.getCurrentSession();
+                tx = session.beginTransaction();
+                Socio socio = session.get(Socio.class, idSocio);
+                if (socio != null) {
+                    session.remove(socio);
+                    tx.commit();
                     System.out.println("Socio eliminado correctamente.");
                 } else {
+                    tx.rollback();
                     System.out.println("No se encontró un socio con ese ID.");
                 }
-            } catch (SQLIntegrityConstraintViolationException e) {
+            } catch (ConstraintViolationException e) {
+                if (tx != null && tx.isActive()) {
+                    tx.rollback();
+                }
                 System.out.println("No se puede eliminar el socio porque posee préstamos asociados.");
-            } catch (SQLException e) {
+            } catch (Exception e) {
+                if (tx != null && tx.isActive()) {
+                    tx.rollback();
+                }
                 System.out.println("Error al eliminar socio: " + e.getMessage());
+            } finally {
+                if (session != null && session.isOpen()) {
+                    session.close();
+                }
             }
         }
     }
