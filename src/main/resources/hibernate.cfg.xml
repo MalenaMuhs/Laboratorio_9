@@ -14,16 +14,16 @@
         <property name="format_sql">false</property>
         <property name="hibernate.hbm2ddl.auto">update</property>
 
-        <!--<mapping class="Biblioteca.Socio"/>
+        <mapping class="Biblioteca.Socio"/>
         <mapping class="Biblioteca.Libro"/>
         <mapping class="Biblioteca.Ejemplar"/>
         <mapping class="Biblioteca.Prestamo"/>
-         Modo XML--> 
+         <!--Modo XML 
         <mapping resource="Socio.hbm.xml"/>
         <mapping resource="Libro.hbm.xml"/>
         <mapping resource="Ejemplar.hbm.xml"/>
         <mapping resource="Prestamo.hbm.xml"/>
-        
+        --> 
         
     </session-factory>
 </hibernate-configuration>
