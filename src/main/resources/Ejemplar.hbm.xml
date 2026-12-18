@@ -1,0 +1,15 @@
+<hibernate-mapping>
+    <class name="Biblioteca.EjemplarXml" table="EJEMPLAR">
+        <composite-id name="id" class="Biblioteca.EjemplarXml$EjemplarId">
+            <key-property name="isbn" type="string">
+                <column name="ISBN"/>
+            </key-property>
+            <key-property name="nroEjemplar" type="int">
+                <column name="nro_ejemplar"/>
+            </key-property>
+        </composite-id>
+        <property name="estado" type="string">
+            <column name="estado" not-null="true"/>
+        </property>
+    </class>
+</hibernate-mapping>

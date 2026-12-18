@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE hibernate-mapping PUBLIC "-//Hibernate/Hibernate Mapping DTD 3.0//EN" "http://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd">
+
+<hibernate-mapping>
+    <class name="Biblioteca.SocioXml" table="SOCIO">
+        <id name="idSocio">
+            <column name="id_socio"/>
+            <generator class="identity"/>
+        </id>
+        <property name="nombre">
+            <column name="nombre" not-null="true"/>
+        </property>
+        <property name="dni">
+            <column name="DNI" not-null="true" unique="true"/>
+        </property>
+        <property name="telefono">
+            <column name="telefono" not-null="true"/>
+        </property>
+        <property name="fechaAlta">
+            <column name="fecha_alta" not-null="true"/>
+        </property>
+    </class>
+</hibernate-mapping>S

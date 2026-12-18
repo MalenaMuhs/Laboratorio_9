@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE hibernate-mapping PUBLIC "-//Hibernate/Hibernate Mapping DTD 3.0//EN" "http://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd">
+
+<hibernate-mapping>
+    <class name="Biblioteca.PrestamoXml" table="PRESTAMO">
+        <id name="idPrestamo">
+            <column name="id_prestamo"/>
+            <generator class="identity"/>
+        </id>
+        <property name="idSocio">
+            <column name="id_socio" not-null="true"/>
+        </property>
+        <property name="isbn">
+            <column name="ISBN" length="30" not-null="true"/>
+        </property>
+        <property name="nroEjemplar">
+            <column name="nro_ejemplar" not-null="true"/>
+        </property>
+        <property name="fechaPrestamo">
+            <column name="fecha_prestamo" not-null="true"/>
+        </property>
+        <property name="fechaDevolucionPrevista">
+            <column name="fecha_devolucion_prevista" not-null="true"/>
+        </property>
+        <property name="fechaDevolucionReal">
+            <column name="fecha_devolucion_real"/>
+        </property>
+    </class>
+</hibernate-mapping>
