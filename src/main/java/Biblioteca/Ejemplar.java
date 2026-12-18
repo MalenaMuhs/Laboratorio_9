@@ -6,11 +6,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.Transaction;
 import org.hibernate.exception.ConstraintViolationException;
+import org.hibernate.query.Query;
 
 @Entity
 @Table(name = "EJEMPLAR")
@@ -90,19 +93,15 @@ public class Ejemplar {
 
     public static boolean existeEjemplar(String isbn, int nroEjemplar) {
         boolean existe = false;
-        Session session = null;
 
-        try {
-            session = HibernateUtil.getCurrentSession();
-            session.beginTransaction();
-            Ejemplar ej = session.get(Ejemplar.class, new EjemplarId(isbn, nroEjemplar));
-            session.getTransaction().commit();
-            existe = (ej != null);
-        } catch (Exception e) {
-            System.out.println("Error al verificar ejemplar: " + e.getMessage());
-        } finally {
-            if (session != null && session.isOpen()) {
-                session.close();
+        if (isbn != null && !isbn.isBlank()) {
+            try (Session session = HibernateUtil.getCurrentSession()) {
+                session.beginTransaction();
+                Ejemplar ej = session.get(Ejemplar.class, new EjemplarId(isbn, nroEjemplar));
+                session.getTransaction().commit();
+                existe = (ej != null);
+            } catch (HibernateException he) {
+                System.out.println("Error al verificar ejemplar: " + he.getMessage());
             }
         }
 
@@ -111,21 +110,17 @@ public class Ejemplar {
 
     public static String obtenerEstado(String isbn, int nroEjemplar) {
         String estado = null;
-        Session session = null;
 
-        try {
-            session = HibernateUtil.getCurrentSession();
-            session.beginTransaction();
-            Ejemplar ej = session.get(Ejemplar.class, new EjemplarId(isbn, nroEjemplar));
-            session.getTransaction().commit();
-            if (ej != null) {
-                estado = ej.getEstado();
-            }
-        } catch (Exception e) {
-            System.out.println("Error al consultar estado del ejemplar: " + e.getMessage());
-        } finally {
-            if (session != null && session.isOpen()) {
-                session.close();
+        if (isbn != null && !isbn.isBlank()) {
+            try (Session session = HibernateUtil.getCurrentSession()) {
+                session.beginTransaction();
+                Ejemplar ej = session.get(Ejemplar.class, new EjemplarId(isbn, nroEjemplar));
+                session.getTransaction().commit();
+                if (ej != null) {
+                    estado = ej.getEstado();
+                }
+            } catch (HibernateException he) {
+                System.out.println("Error al consultar estado del ejemplar: " + he.getMessage());
             }
         }
 
@@ -148,32 +143,27 @@ public class Ejemplar {
         }
 
         if (puedeListar) {
-            Session session = null;
-            try {
-                session = HibernateUtil.getCurrentSession();
+            List<Ejemplar> ejemplares = new ArrayList<>();
+            try (Session session = HibernateUtil.getCurrentSession()) {
                 session.beginTransaction();
-                List<Ejemplar> ejemplares = session.createQuery(
-                                "FROM Ejemplar e WHERE e.isbn = :isbn ORDER BY e.nroEjemplar", Ejemplar.class)
-                        .setParameter("isbn", isbn)
-                        .getResultList();
+                Query<Ejemplar> query = session.createQuery(
+                                "FROM Ejemplar e WHERE e.isbn = :isbn ORDER BY e.nroEjemplar ASC", Ejemplar.class)
+                        .setParameter("isbn", isbn);
+                ejemplares = query.getResultList();
                 session.getTransaction().commit();
+            } catch (HibernateException he) {
+                System.out.println("Error al listar ejemplares: " + he.getMessage());
+            }
 
-                System.out.println("\nLibro: " + libro.getTitulo() + "\n");
-                System.out.printf("%-12s %s%n", "Ejemplar", "Estado");
-                System.out.println("-------------------------");
+            System.out.println("\nLibro: " + libro.getTitulo() + "\n");
+            System.out.printf("%-12s %s%n", "Ejemplar", "Estado");
+            System.out.println("-------------------------");
 
-                if (ejemplares.isEmpty()) {
-                    System.out.println("No hay ejemplares registrados para ese libro.");
-                } else {
-                    for (Ejemplar ej : ejemplares) {
-                        ej.mostrarInfo();
-                    }
-                }
-            } catch (Exception e) {
-                System.out.println("Error al listar ejemplares: " + e.getMessage());
-            } finally {
-                if (session != null && session.isOpen()) {
-                    session.close();
+            if (ejemplares.isEmpty()) {
+                System.out.println("No hay ejemplares registrados para ese libro.");
+            } else {
+                for (Ejemplar ej : ejemplares) {
+                    ej.mostrarInfo();
                 }
             }
         }
@@ -194,29 +184,26 @@ public class Ejemplar {
         }
 
         if (puedeAgregar) {
-            Session session = null;
-            Transaction tx = null;
-            try {
-                session = HibernateUtil.getCurrentSession();
-                tx = session.beginTransaction();
-                Ejemplar nuevo = new Ejemplar(isbn, nroEjemplar, "Disponible");
-                session.persist(nuevo);
-                tx.commit();
-                System.out.println("Ejemplar agregado correctamente con estado Disponible.");
-            } catch (ConstraintViolationException e) {
-                if (tx != null && tx.isActive()) {
-                    tx.rollback();
+            try (Session session = HibernateUtil.getCurrentSession()) {
+                Transaction tx = session.beginTransaction();
+                try {
+                    Ejemplar nuevo = new Ejemplar(isbn, nroEjemplar, "Disponible");
+                    session.persist(nuevo);
+                    tx.commit();
+                    System.out.println("Ejemplar agregado correctamente con estado Disponible.");
+                } catch (ConstraintViolationException e) {
+                    if (tx.isActive()) {
+                        tx.rollback();
+                    }
+                    System.out.println("Ya existe ese número de ejemplar para el libro indicado.");
+                } catch (Exception e) {
+                    if (tx.isActive()) {
+                        tx.rollback();
+                    }
+                    System.out.println("Error al agregar ejemplar: " + e.getMessage());
                 }
-                System.out.println("Ya existe ese número de ejemplar para el libro indicado.");
-            } catch (Exception e) {
-                if (tx != null && tx.isActive()) {
-                    tx.rollback();
-                }
-                System.out.println("Error al agregar ejemplar: " + e.getMessage());
-            } finally {
-                if (session != null && session.isOpen()) {
-                    session.close();
-                }
+            } catch (HibernateException he) {
+                System.out.println("Error de sesión al agregar ejemplar: " + he.getMessage());
             }
         }
     }
@@ -248,30 +235,26 @@ public class Ejemplar {
         }
 
         if (puedeActualizar) {
-            Session session = null;
-            Transaction tx = null;
-            try {
-                session = HibernateUtil.getCurrentSession();
-                tx = session.beginTransaction();
-                Ejemplar ej = session.get(Ejemplar.class, new EjemplarId(isbn, nroEjemplar));
-                if (ej != null) {
-                    ej.setEstado(estadoNormalizado);
-                    session.merge(ej);
-                    tx.commit();
-                    System.out.println("Estado del ejemplar actualizado a " + estadoNormalizado + ".");
-                } else {
-                    tx.rollback();
-                    System.out.println("No se encontró ese ejemplar.");
+            try (Session session = HibernateUtil.getCurrentSession()) {
+                Transaction tx = session.beginTransaction();
+                try {
+                    Ejemplar ej = session.get(Ejemplar.class, new EjemplarId(isbn, nroEjemplar));
+                    if (ej != null) {
+                        ej.setEstado(estadoNormalizado);
+                        tx.commit();
+                        System.out.println("Estado del ejemplar actualizado a " + estadoNormalizado + ".");
+                    } else {
+                        tx.rollback();
+                        System.out.println("No se encontró ese ejemplar.");
+                    }
+                } catch (Exception e) {
+                    if (tx.isActive()) {
+                        tx.rollback();
+                    }
+                    System.out.println("Error al actualizar estado: " + e.getMessage());
                 }
-            } catch (Exception e) {
-                if (tx != null && tx.isActive()) {
-                    tx.rollback();
-                }
-                System.out.println("Error al actualizar estado: " + e.getMessage());
-            } finally {
-                if (session != null && session.isOpen()) {
-                    session.close();
-                }
+            } catch (HibernateException he) {
+                System.out.println("Error de sesión al actualizar estado: " + he.getMessage());
             }
         }
     }
@@ -288,34 +271,31 @@ public class Ejemplar {
         }
 
         if (puedeEliminar) {
-            Session session = null;
-            Transaction tx = null;
-            try {
-                session = HibernateUtil.getCurrentSession();
-                tx = session.beginTransaction();
-                Ejemplar ej = session.get(Ejemplar.class, new EjemplarId(isbn, nroEjemplar));
-                if (ej != null) {
-                    session.remove(ej);
-                    tx.commit();
-                    System.out.println("Ejemplar eliminado correctamente.");
-                } else {
-                    tx.rollback();
-                    System.out.println("No se encontró ese ejemplar.");
+            try (Session session = HibernateUtil.getCurrentSession()) {
+                Transaction tx = session.beginTransaction();
+                try {
+                    Ejemplar ej = session.get(Ejemplar.class, new EjemplarId(isbn, nroEjemplar));
+                    if (ej != null) {
+                        session.remove(ej);
+                        tx.commit();
+                        System.out.println("Ejemplar eliminado correctamente.");
+                    } else {
+                        tx.rollback();
+                        System.out.println("No se encontró ese ejemplar.");
+                    }
+                } catch (ConstraintViolationException e) {
+                    if (tx.isActive()) {
+                        tx.rollback();
+                    }
+                    System.out.println("No se puede eliminar el ejemplar porque tiene préstamos asociados.");
+                } catch (Exception e) {
+                    if (tx.isActive()) {
+                        tx.rollback();
+                    }
+                    System.out.println("Error al eliminar ejemplar: " + e.getMessage());
                 }
-            } catch (ConstraintViolationException e) {
-                if (tx != null && tx.isActive()) {
-                    tx.rollback();
-                }
-                System.out.println("No se puede eliminar el ejemplar porque tiene préstamos asociados.");
-            } catch (Exception e) {
-                if (tx != null && tx.isActive()) {
-                    tx.rollback();
-                }
-                System.out.println("Error al eliminar ejemplar: " + e.getMessage());
-            } finally {
-                if (session != null && session.isOpen()) {
-                    session.close();
-                }
+            } catch (HibernateException he) {
+                System.out.println("Error de sesión al eliminar ejemplar: " + he.getMessage());
             }
         }
     }

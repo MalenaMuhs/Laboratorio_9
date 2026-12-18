@@ -11,7 +11,7 @@ public class Main {
 
     public static void main(String[] args) {
         System.out.println("Sistema de Gestión de Biblioteca");
-        HibernateUtil.getCurrentSession();
+        HibernateUtil.getSessionFactory();
 
         Scanner sc = new Scanner(System.in);
         int opcionPrincipal = -1;
@@ -50,107 +50,141 @@ public class Main {
             }
         }
 
-        HibernateUtil.closeSession();
+        if (HibernateUtil.getSessionFactory() != null && !HibernateUtil.getSessionFactory().isClosed()) {
+            HibernateUtil.getSessionFactory().close();
+        }
         sc.close();
     }
 
     private static int leerEntero(Scanner sc) {
-        while (true) {
+        int numero = 0;
+        boolean valido = false;
+        while (!valido) {
             String texto = sc.nextLine().trim();
             try {
-                return Integer.parseInt(texto);
+                numero = Integer.parseInt(texto);
+                valido = true;
             } catch (NumberFormatException e) {
                 System.out.print("Ingrese un número válido: ");
             }
         }
+        return numero;
     }
 
     private static int leerEnteroPositivo(Scanner sc, String prompt) {
+        int valor = 0;
+        boolean valido = false;
         System.out.print(prompt);
-        while (true) {
-            int valor = leerEntero(sc);
-            if (valor > 0) {
-                return valor;
+        while (!valido) {
+            int candidato = leerEntero(sc);
+            if (candidato > 0) {
+                valor = candidato;
+                valido = true;
+            } else {
+                System.out.print("Debe ingresar un número mayor que 0: ");
             }
-            System.out.print("Debe ingresar un número mayor que 0: ");
         }
+        return valor;
     }
 
     private static String leerTextoNoVacio(Scanner sc, String prompt) {
-        while (true) {
+        String texto = "";
+        boolean valido = false;
+        while (!valido) {
             System.out.print(prompt);
-            String texto = sc.nextLine().trim();
-            if (!texto.isEmpty()) {
-                return texto;
+            String ingresado = sc.nextLine().trim();
+            if (!ingresado.isEmpty()) {
+                texto = ingresado;
+                valido = true;
+            } else {
+                System.out.println("Este campo es obligatorio y no puede quedar vacío.");
             }
-            System.out.println("Este campo es obligatorio y no puede quedar vacío.");
         }
+        return texto;
     }
 
     private static String leerFechaValida(Scanner sc, String prompt) {
-        while (true) {
+        String fechaTexto = "";
+        boolean valida = false;
+        while (!valida) {
             System.out.print(prompt);
-            String texto = sc.nextLine().trim();
+            String ingresado = sc.nextLine().trim();
             try {
-                LocalDate.parse(texto);
-                return texto;
+                LocalDate.parse(ingresado);
+                fechaTexto = ingresado;
+                valida = true;
             } catch (DateTimeParseException e) {
                 System.out.println("Fecha inválida. Use el formato AAAA-MM-DD (ejemplo: 2026-05-01).");
             }
         }
+        return fechaTexto;
     }
 
     private static String leerFechaDdMmAyyy(Scanner sc, String prompt) {
-        while (true) {
+        String fechaTexto = "";
+        boolean valida = false;
+        while (!valida) {
             System.out.print(prompt);
-            String texto = sc.nextLine().trim();
+            String ingresado = sc.nextLine().trim();
             try {
-                LocalDate.parse(texto, FORMATO_FECHA_DMY);
-                return texto;
+                LocalDate.parse(ingresado, FORMATO_FECHA_DMY);
+                fechaTexto = ingresado;
+                valida = true;
             } catch (DateTimeParseException e) {
                 System.out.println("Fecha inválida. Use el formato DD/MM/AAAA (ejemplo: 17/12/2026).");
             }
         }
+        return fechaTexto;
     }
 
     private static String leerEstadoEjemplar(Scanner sc) {
-        while (true) {
+        String estado = "";
+        boolean valido = false;
+        while (!valido) {
             System.out.println("Seleccione el nuevo estado:");
             System.out.println("1. Disponible");
             System.out.println("2. Prestado");
             System.out.print("Opción: ");
             int op = leerEntero(sc);
             if (op == 1) {
-                return "Disponible";
+                estado = "Disponible";
+                valido = true;
             } else if (op == 2) {
-                return "Prestado";
+                estado = "Prestado";
+                valido = true;
             } else {
                 System.out.println("Opción inválida. Elija 1 o 2.");
             }
         }
+        return estado;
     }
 
     private static void menuLibros(Scanner sc) {
         int op = -1;
         while (op != 0) {
-            System.out.println("\n--- GESTIÓN DE LIBROS ---");
+            System.out.println("\n--- GESTION DE LIBROS ---");
             System.out.println("1. Agregar libro");
             System.out.println("2. Listar libros");
             System.out.println("3. Buscar libro por ISBN");
             System.out.println("4. Modificar libro");
             System.out.println("5. Eliminar libro");
             System.out.println("0. Volver");
-            System.out.print("Seleccione una opción: ");
+            System.out.print("Seleccione una opcion: ");
             op = leerEntero(sc);
 
             switch (op) {
                 case 1:
+    
                     String isbn = leerTextoNoVacio(sc, "ISBN: ");
-                    String titulo = leerTextoNoVacio(sc, "Título: ");
-                    String autor = leerTextoNoVacio(sc, "Autor: ");
-                    String editorial = leerTextoNoVacio(sc, "Editorial: ");
-                    int anio = leerEnteroPositivo(sc, "Año de publicación: ");
-                    Libro.agregarLibro(new Libro(isbn, titulo, autor, editorial, anio));
+                    if (Libro.existeIsbn(isbn)) {
+                        System.out.println("Ya existe un libro registrado con el ISBN: " + isbn);
+                    } else {
+                        String titulo = leerTextoNoVacio(sc, "Título: ");
+                        String autor = leerTextoNoVacio(sc, "Autor: ");
+                        String editorial = leerTextoNoVacio(sc, "Editorial: ");
+                        int anio = leerEnteroPositivo(sc, "Año de publicación: ");
+                        Libro.agregarLibro(new Libro(isbn, titulo, autor, editorial, anio));
+                    }
                     break;
                 case 2:
                     Libro.listarLibros();
@@ -280,8 +314,12 @@ public class Main {
             switch (op) {
                 case 1:
                     String isbn = leerTextoNoVacio(sc, "ISBN del libro: ");
-                    int nro = leerEnteroPositivo(sc, "Número de ejemplar: ");
-                    Ejemplar.agregarEjemplar(isbn, nro);
+                    if (!Libro.existeIsbn(isbn)) {
+                        System.out.println("No se encontró un libro con ese ISBN.");
+                    } else {
+                        int nro = leerEnteroPositivo(sc, "Número de ejemplar: ");
+                        Ejemplar.agregarEjemplar(isbn, nro);
+                    }
                     break;
                 case 2:
                     String isbnListado = leerTextoNoVacio(sc, "ISBN del libro: ");
@@ -289,9 +327,17 @@ public class Main {
                     break;
                 case 3:
                     String isbnEst = leerTextoNoVacio(sc, "ISBN del libro: ");
-                    int nroEst = leerEnteroPositivo(sc, "Número de ejemplar: ");
-                    String nuevoEst = leerEstadoEjemplar(sc);
-                    Ejemplar.actualizarEstado(isbnEst, nroEst, nuevoEst);
+                    if (!Libro.existeIsbn(isbnEst)) {
+                        System.out.println("No se encontró un libro con ese ISBN.");
+                    } else {
+                        int nroEst = leerEnteroPositivo(sc, "Número de ejemplar: ");
+                        if (!Ejemplar.existeEjemplar(isbnEst, nroEst)) {
+                            System.out.println("No existe el ejemplar #" + nroEst + " para ese ISBN.");
+                        } else {
+                            String nuevoEst = leerEstadoEjemplar(sc);
+                            Ejemplar.actualizarEstado(isbnEst, nroEst, nuevoEst);
+                        }
+                    }
                     break;
                 case 0:
                     break;
@@ -314,12 +360,27 @@ public class Main {
 
             switch (op) {
                 case 1:
-                    int idSocio = leerEnteroPositivo(sc, "ID del socio: ");
-                    String isbn = leerTextoNoVacio(sc, "ISBN del libro: ");
-                    int nroEj = leerEnteroPositivo(sc, "Número de ejemplar: ");
-                    String fPrest = leerFechaDdMmAyyy(sc, "Fecha del préstamo (DD/MM/AAAA): ");
-                    String fPrev = leerFechaDdMmAyyy(sc, "Fecha prevista de devolución (DD/MM/AAAA): ");
-                    Prestamo.registrarPrestamo(idSocio, isbn, nroEj, fPrest, fPrev);
+                   int idSocio = leerEnteroPositivo(sc, "ID del socio: ");
+                    if (!Socio.existeSocioPorId(idSocio)) {
+                        System.out.println("No existe un socio con el ID: " + idSocio);
+                    } else {
+                        String isbn = leerTextoNoVacio(sc, "ISBN del libro: ");
+                        if (!Libro.existeIsbn(isbn)) {
+                            System.out.println("No se encontró un libro con ese ISBN.");
+                        } else {
+                            int nroEj = leerEnteroPositivo(sc, "Número de ejemplar: ");
+                            String estadoEj = Ejemplar.obtenerEstado(isbn, nroEj);
+                            if (estadoEj == null) {
+                                System.out.println("No existe el ejemplar #" + nroEj + " del ISBN " + isbn + ".");
+                            } else if (!"Disponible".equalsIgnoreCase(estadoEj)) {
+                                System.out.println("El ejemplar #" + nroEj + " no está disponible (estado actual: " + estadoEj + ").");
+                            } else {
+                                String fPrest = leerFechaDdMmAyyy(sc, "Fecha del préstamo (DD/MM/AAAA): ");
+                                String fPrev = leerFechaDdMmAyyy(sc, "Fecha prevista de devolución (DD/MM/AAAA): ");
+                                Prestamo.registrarPrestamo(idSocio, isbn, nroEj, fPrest, fPrev);
+                            }
+                        }
+                    }
                     break;
                 case 2:
                     int idPrest = leerEnteroPositivo(sc, "ID del préstamo: ");

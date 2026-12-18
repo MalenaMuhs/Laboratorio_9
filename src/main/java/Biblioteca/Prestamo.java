@@ -9,10 +9,13 @@ import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
+import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.Transaction;
 import org.hibernate.exception.ConstraintViolationException;
+import org.hibernate.query.Query;
 
 @Entity
 @Table(name = "PRESTAMO")
@@ -112,9 +115,8 @@ public class Prestamo {
     }
 
     public static void listarPrestamos() {
-        Session session = null;
-        try {
-            session = HibernateUtil.getCurrentSession();
+        List<Object[]> filas = new ArrayList<>();
+        try (Session session = HibernateUtil.getCurrentSession()) {
             session.beginTransaction();
 
             String hql = "SELECT p.idPrestamo, s.nombre, l.titulo, p.nroEjemplar, "
@@ -123,35 +125,32 @@ public class Prestamo {
                     + "WHERE p.idSocio = s.idSocio AND p.isbn = l.isbn "
                     + "ORDER BY p.idPrestamo";
 
-            List<Object[]> filas = session.createQuery(hql, Object[].class).getResultList();
+            Query<Object[]> query = session.createQuery(hql, Object[].class);
+            filas = query.getResultList();
             session.getTransaction().commit();
+        } catch (HibernateException he) {
+            System.out.println("Error al listar préstamos: " + he.getMessage());
+        }
 
-            System.out.println("\n--- LISTADO DE PRÉSTAMOS ---");
-            System.out.println("id_prestamo | nombre | titulo | nro_ejemplar | fecha_prestamo | fecha_devolucion_prevista | fecha_devolucion_real");
-            System.out.println("--------------------------------------------------------------------------------------------------------");
+        System.out.println("\n--- LISTADO DE PRÉSTAMOS ---");
+        System.out.println("id_prestamo | nombre | titulo | nro_ejemplar | fecha_prestamo | fecha_devolucion_prevista | fecha_devolucion_real");
+        System.out.println("--------------------------------------------------------------------------------------------------------");
 
-            if (filas.isEmpty()) {
-                System.out.println("No hay préstamos registrados.");
-            } else {
-                for (Object[] fila : filas) {
-                    Object devReal = fila[6];
-                    if (devReal == null || devReal.toString().isBlank()) {
-                        devReal = "Pendiente";
-                    }
-                    System.out.println(fila[0] + " | "
-                            + fila[1] + " | "
-                            + fila[2] + " | "
-                            + fila[3] + " | "
-                            + fila[4] + " | "
-                            + fila[5] + " | "
-                            + devReal);
+        if (filas.isEmpty()) {
+            System.out.println("No hay préstamos registrados.");
+        } else {
+            for (Object[] fila : filas) {
+                Object devReal = fila[6];
+                if (devReal == null || devReal.toString().isBlank()) {
+                    devReal = "Pendiente";
                 }
-            }
-        } catch (Exception e) {
-            System.out.println("Error al listar préstamos: " + e.getMessage());
-        } finally {
-            if (session != null && session.isOpen()) {
-                session.close();
+                System.out.println(fila[0] + " | "
+                        + fila[1] + " | "
+                        + fila[2] + " | "
+                        + fila[3] + " | "
+                        + fila[4] + " | "
+                        + fila[5] + " | "
+                        + devReal);
             }
         }
     }
@@ -198,99 +197,86 @@ public class Prestamo {
         }
 
         if (puedeRegistrar) {
-            Session session = null;
-            Transaction tx = null;
-            try {
-                session = HibernateUtil.getCurrentSession();
-                tx = session.beginTransaction();
+            try (Session session = HibernateUtil.getCurrentSession()) {
+                Transaction tx = session.beginTransaction();
+                try {
+                    Ejemplar ejemplar = session.get(Ejemplar.class, new Ejemplar.EjemplarId(isbn, nroEjemplar));
+                    if (ejemplar == null) {
+                        tx.rollback();
+                        System.out.println("No existe el ejemplar #" + nroEjemplar + " del ISBN " + isbn + ".");
+                    } else if (!"Disponible".equalsIgnoreCase(ejemplar.getEstado())) {
+                        tx.rollback();
+                        System.out.println("El ejemplar #" + nroEjemplar + " no está disponible (estado actual: " + ejemplar.getEstado() + ").");
+                    } else {
+                        Prestamo nuevo = new Prestamo(
+                                0,
+                                idSocio,
+                                isbn,
+                                nroEjemplar,
+                                ldPrestamo.toString(),
+                                ldPrevista.toString(),
+                                null
+                        );
+                        session.persist(nuevo);
 
-                Ejemplar ejemplar = session.get(Ejemplar.class, new Ejemplar.EjemplarId(isbn, nroEjemplar));
-                if (ejemplar == null) {
-                    tx.rollback();
-                    System.out.println("No existe el ejemplar #" + nroEjemplar + " del ISBN " + isbn + ".");
-                } else if (!"Disponible".equalsIgnoreCase(ejemplar.getEstado())) {
-                    tx.rollback();
-                    System.out.println("El ejemplar #" + nroEjemplar + " no está disponible (estado actual: " + ejemplar.getEstado() + ").");
-                } else {
-                    Prestamo nuevo = new Prestamo(
-                            0,
-                            idSocio,
-                            isbn,
-                            nroEjemplar,
-                            ldPrestamo.toString(),
-                            ldPrevista.toString(),
-                            null
-                    );
-                    session.persist(nuevo);
-
-                    ejemplar.setEstado("Prestado");
-                    session.merge(ejemplar);
-
-                    tx.commit();
-                    System.out.println("Préstamo registrado correctamente con ID: " + nuevo.getIdPrestamo());
+                        ejemplar.setEstado("Prestado");
+                        tx.commit();
+                        System.out.println("Préstamo registrado correctamente con ID: " + nuevo.getIdPrestamo());
+                    }
+                } catch (ConstraintViolationException e) {
+                    if (tx.isActive()) {
+                        tx.rollback();
+                    }
+                    System.out.println("No se pudo registrar el préstamo por una restricción de integridad en la base.");
+                } catch (Exception e) {
+                    if (tx.isActive()) {
+                        tx.rollback();
+                    }
+                    System.out.println("Error al registrar préstamo: " + e.getMessage());
                 }
-            } catch (ConstraintViolationException e) {
-                if (tx != null && tx.isActive()) {
-                    tx.rollback();
-                }
-                System.out.println("No se pudo registrar el préstamo por una restricción de integridad en la base.");
-            } catch (Exception e) {
-                if (tx != null && tx.isActive()) {
-                    tx.rollback();
-                }
-                System.out.println("Error al registrar préstamo: " + e.getMessage());
-            } finally {
-                if (session != null && session.isOpen()) {
-                    session.close();
-                }
+            } catch (HibernateException he) {
+                System.out.println("Error de sesión al registrar préstamo: " + he.getMessage());
             }
         }
     }
 
     public static void registrarDevolucion(int idPrestamo) {
-        Session session = null;
-        Transaction tx = null;
+        try (Session session = HibernateUtil.getCurrentSession()) {
+            Transaction tx = session.beginTransaction();
+            try {
+                Prestamo prestamo = session.get(Prestamo.class, idPrestamo);
+                if (prestamo == null) {
+                    tx.rollback();
+                    System.out.println("No existe un préstamo con el ID: " + idPrestamo);
+                } else if (prestamo.getFechaDevolucionReal() != null && !prestamo.getFechaDevolucionReal().isBlank()) {
+                    tx.rollback();
+                    System.out.println("El préstamo #" + idPrestamo + " ya fue devuelto el " + prestamo.getFechaDevolucionReal() + ".");
+                } else {
+                    String fechaActual = LocalDate.now().toString();
+                    prestamo.setFechaDevolucionReal(fechaActual);
 
-        try {
-            session = HibernateUtil.getCurrentSession();
-            tx = session.beginTransaction();
+                    Ejemplar ejemplar = session.get(Ejemplar.class,
+                            new Ejemplar.EjemplarId(prestamo.getIsbn(), prestamo.getNroEjemplar()));
+                    if (ejemplar != null) {
+                        ejemplar.setEstado("Disponible");
+                    }
 
-            Prestamo prestamo = session.get(Prestamo.class, idPrestamo);
-            if (prestamo == null) {
-                tx.rollback();
-                System.out.println("No existe un préstamo con el ID: " + idPrestamo);
-            } else if (prestamo.getFechaDevolucionReal() != null && !prestamo.getFechaDevolucionReal().isBlank()) {
-                tx.rollback();
-                System.out.println("El préstamo #" + idPrestamo + " ya fue devuelto el " + prestamo.getFechaDevolucionReal() + ".");
-            } else {
-                String fechaActual = LocalDate.now().toString();
-                prestamo.setFechaDevolucionReal(fechaActual);
-                session.merge(prestamo);
-
-                Ejemplar ejemplar = session.get(Ejemplar.class,
-                        new Ejemplar.EjemplarId(prestamo.getIsbn(), prestamo.getNroEjemplar()));
-                if (ejemplar != null) {
-                    ejemplar.setEstado("Disponible");
-                    session.merge(ejemplar);
+                    tx.commit();
+                    System.out.println("Devolución registrada correctamente (fecha: " + fechaActual + ").");
                 }
-
-                tx.commit();
-                System.out.println("Devolución registrada correctamente (fecha: " + fechaActual + ").");
+            } catch (ConstraintViolationException e) {
+                if (tx.isActive()) {
+                    tx.rollback();
+                }
+                System.out.println("No se pudo registrar la devolución por una restricción de integridad en la base.");
+            } catch (Exception e) {
+                if (tx.isActive()) {
+                    tx.rollback();
+                }
+                System.out.println("Error al registrar devolución: " + e.getMessage());
             }
-        } catch (ConstraintViolationException e) {
-            if (tx != null && tx.isActive()) {
-                tx.rollback();
-            }
-            System.out.println("No se pudo registrar la devolución por una restricción de integridad en la base.");
-        } catch (Exception e) {
-            if (tx != null && tx.isActive()) {
-                tx.rollback();
-            }
-            System.out.println("Error al registrar devolución: " + e.getMessage());
-        } finally {
-            if (session != null && session.isOpen()) {
-                session.close();
-            }
+        } catch (HibernateException he) {
+            System.out.println("Error de sesión al registrar devolución: " + he.getMessage());
         }
     }
 }

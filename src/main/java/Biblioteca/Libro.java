@@ -4,10 +4,13 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.util.ArrayList;
 import java.util.List;
+import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.Transaction;
 import org.hibernate.exception.ConstraintViolationException;
+import org.hibernate.query.Query;
 
 @Entity
 @Table(name = "LIBRO")
@@ -50,33 +53,29 @@ public class Libro {
     }
 
     public static void listarLibros() {
-        Session session = null;
-        try {
-            session = HibernateUtil.getCurrentSession();
+        List<Libro> libros = new ArrayList<>();
+        try (Session session = HibernateUtil.getCurrentSession()) {
             session.beginTransaction();
-            List<Libro> libros = session.createQuery("FROM Libro ORDER BY titulo", Libro.class).getResultList();
+            Query<Libro> query = session.createQuery("FROM Libro l ORDER BY l.titulo ASC", Libro.class);
+            libros = query.getResultList();
             session.getTransaction().commit();
+        } catch (HibernateException he) {
+            System.out.println("Error al listar libros: " + he.getMessage());
+        }
 
-            System.out.println("\n--- CATÁLOGO DE LIBROS ---");
-            System.out.println("ISBN | titulo | autor | editorial | anio_publicacion");
-            System.out.println("--------------------------------------------------------------------------------------------------------");
+        System.out.println("\n--- CATÁLOGO DE LIBROS ---");
+        System.out.println("ISBN | titulo | autor | editorial | anio_publicacion");
+        System.out.println("--------------------------------------------------------------------------------------------------------");
 
-            if (libros.isEmpty()) {
-                System.out.println("No hay libros registrados en la biblioteca.");
-            } else {
-                for (Libro l : libros) {
-                    System.out.println(l.getIsbn() + " | "
-                            + l.getTitulo() + " | "
-                            + l.getAutor() + " | "
-                            + l.getEditorial() + " | "
-                            + l.getAnioPublicacion());
-                }
-            }
-        } catch (Exception e) {
-            System.out.println("Error al listar libros: " + e.getMessage());
-        } finally {
-            if (session != null && session.isOpen()) {
-                session.close();
+        if (libros.isEmpty()) {
+            System.out.println("No hay libros registrados en la biblioteca.");
+        } else {
+            for (Libro l : libros) {
+                System.out.println(l.getIsbn() + " | "
+                        + l.getTitulo() + " | "
+                        + l.getAutor() + " | "
+                        + l.getEditorial() + " | "
+                        + l.getAnioPublicacion());
             }
         }
     }
@@ -86,12 +85,12 @@ public class Libro {
         if (libro != null) {
             System.out.println("\nLibro encontrado:");
             System.out.println("ISBN:      " + libro.getIsbn());
-            System.out.println("Título:    " + libro.getTitulo());
+            System.out.println("Titulo:    " + libro.getTitulo());
             System.out.println("Autor:     " + libro.getAutor());
             System.out.println("Editorial: " + libro.getEditorial());
-            System.out.println("Año:       " + libro.getAnioPublicacion());
+            System.out.println("Anio:       " + libro.getAnioPublicacion());
         } else {
-            System.out.println("No se encontró un libro con ese ISBN.");
+            System.out.println("No se encontro un libro con ese ISBN.");
         }
     }
 
@@ -101,18 +100,12 @@ public class Libro {
         if (isbnBuscado == null || isbnBuscado.isBlank()) {
             System.out.println("El ISBN no puede estar vacío.");
         } else {
-            Session session = null;
-            try {
-                session = HibernateUtil.getCurrentSession();
+            try (Session session = HibernateUtil.getCurrentSession()) {
                 session.beginTransaction();
                 libro = session.get(Libro.class, isbnBuscado);
                 session.getTransaction().commit();
-            } catch (Exception e) {
-                System.out.println("Error al consultar libro: " + e.getMessage());
-            } finally {
-                if (session != null && session.isOpen()) {
-                    session.close();
-                }
+            } catch (HibernateException he) {
+                System.out.println("Error al consultar libro: " + he.getMessage());
             }
         }
 
@@ -123,9 +116,7 @@ public class Libro {
         boolean existe = false;
 
         if (isbn != null && !isbn.isBlank()) {
-            Session session = null;
-            try {
-                session = HibernateUtil.getCurrentSession();
+            try (Session session = HibernateUtil.getCurrentSession()) {
                 session.beginTransaction();
                 Long cantidad = session.createQuery(
                                 "SELECT COUNT(l) FROM Libro l WHERE l.isbn = :isbn", Long.class)
@@ -133,12 +124,8 @@ public class Libro {
                         .uniqueResult();
                 session.getTransaction().commit();
                 existe = cantidad != null && cantidad > 0;
-            } catch (Exception e) {
-                System.out.println("Error al verificar ISBN: " + e.getMessage());
-            } finally {
-                if (session != null && session.isOpen()) {
-                    session.close();
-                }
+            } catch (HibernateException he) {
+                System.out.println("Error al verificar ISBN: " + he.getMessage());
             }
         }
 
@@ -149,9 +136,7 @@ public class Libro {
         boolean tiene = false;
 
         if (isbn != null && !isbn.isBlank()) {
-            Session session = null;
-            try {
-                session = HibernateUtil.getCurrentSession();
+            try (Session session = HibernateUtil.getCurrentSession()) {
                 session.beginTransaction();
                 Long cantidad = session.createQuery(
                                 "SELECT COUNT(e) FROM Ejemplar e WHERE e.isbn = :isbn", Long.class)
@@ -159,12 +144,8 @@ public class Libro {
                         .uniqueResult();
                 session.getTransaction().commit();
                 tiene = cantidad != null && cantidad > 0;
-            } catch (Exception e) {
-                System.out.println("Error al verificar ejemplares del libro: " + e.getMessage());
-            } finally {
-                if (session != null && session.isOpen()) {
-                    session.close();
-                }
+            } catch (HibernateException he) {
+                System.out.println("Error al verificar ejemplares del libro: " + he.getMessage());
             }
         }
 
@@ -189,28 +170,25 @@ public class Libro {
         }
 
         if (datosValidos) {
-            Session session = null;
-            Transaction tx = null;
-            try {
-                session = HibernateUtil.getCurrentSession();
-                tx = session.beginTransaction();
-                session.persist(nuevoLibro);
-                tx.commit();
-                System.out.println("Libro agregado correctamente.");
-            } catch (ConstraintViolationException e) {
-                if (tx != null && tx.isActive()) {
-                    tx.rollback();
+            try (Session session = HibernateUtil.getCurrentSession()) {
+                Transaction tx = session.beginTransaction();
+                try {
+                    session.persist(nuevoLibro);
+                    tx.commit();
+                    System.out.println("Libro agregado correctamente.");
+                } catch (ConstraintViolationException e) {
+                    if (tx.isActive()) {
+                        tx.rollback();
+                    }
+                    System.out.println("Ya existe un libro registrado con ese ISBN.");
+                } catch (Exception e) {
+                    if (tx.isActive()) {
+                        tx.rollback();
+                    }
+                    System.out.println("Error al agregar libro: " + e.getMessage());
                 }
-                System.out.println("Ya existe un libro registrado con ese ISBN.");
-            } catch (Exception e) {
-                if (tx != null && tx.isActive()) {
-                    tx.rollback();
-                }
-                System.out.println("Error al agregar libro: " + e.getMessage());
-            } finally {
-                if (session != null && session.isOpen()) {
-                    session.close();
-                }
+            } catch (HibernateException he) {
+                System.out.println("Error de sesión al agregar libro: " + he.getMessage());
             }
         }
     }
@@ -232,68 +210,64 @@ public class Libro {
         }
 
         if (datosValidos) {
-            Session session = null;
-            Transaction tx = null;
-            try {
-                session = HibernateUtil.getCurrentSession();
-                tx = session.beginTransaction();
-                Libro existente = session.get(Libro.class, libroActualizado.getIsbn());
-                if (existente != null) {
-                    existente.setTitulo(libroActualizado.getTitulo());
-                    existente.setAutor(libroActualizado.getAutor());
-                    existente.setEditorial(libroActualizado.getEditorial());
-                    existente.setAnioPublicacion(libroActualizado.getAnioPublicacion());
-                    session.merge(existente);
-                    tx.commit();
-                    System.out.println("Libro actualizado correctamente.");
-                } else {
-                    tx.rollback();
-                    System.out.println("No se encontró un libro con ese ISBN.");
+            try (Session session = HibernateUtil.getCurrentSession()) {
+                Transaction tx = session.beginTransaction();
+                try {
+                    Libro existente = session.get(Libro.class, libroActualizado.getIsbn());
+                    if (existente != null) {
+                        existente.setTitulo(libroActualizado.getTitulo());
+                        existente.setAutor(libroActualizado.getAutor());
+                        existente.setEditorial(libroActualizado.getEditorial());
+                        existente.setAnioPublicacion(libroActualizado.getAnioPublicacion());
+                        session.merge(existente);
+                        tx.commit();
+                        System.out.println("Libro actualizado correctamente.");
+                    } else {
+                        tx.rollback();
+                        System.out.println("No se encontró un libro con ese ISBN.");
+                    }
+                } catch (Exception e) {
+                    if (tx.isActive()) {
+                        tx.rollback();
+                    }
+                    System.out.println("Error al actualizar libro: " + e.getMessage());
                 }
-            } catch (Exception e) {
-                if (tx != null && tx.isActive()) {
-                    tx.rollback();
-                }
-                System.out.println("Error al actualizar libro: " + e.getMessage());
-            } finally {
-                if (session != null && session.isOpen()) {
-                    session.close();
-                }
+            } catch (HibernateException he) {
+                System.out.println("Error de sesión al actualizar libro: " + he.getMessage());
             }
         }
     }
-
+    
     public static void eliminarLibro(String isbn) {
-        Session session = null;
-        Transaction tx = null;
-        try {
-            session = HibernateUtil.getCurrentSession();
-            tx = session.beginTransaction();
-            Libro libro = session.get(Libro.class, isbn);
-            if (libro != null) {
-                session.createQuery("DELETE FROM Ejemplar e WHERE e.isbn = :isbn")
-                        .setParameter("isbn", isbn)
-                        .executeUpdate();
-                session.remove(libro);
-                tx.commit();
-                System.out.println("Libro eliminado correctamente.");
-            } else {
-                tx.rollback();
-                System.out.println("No se encontró un libro con ese ISBN.");
-            }
-        } catch (ConstraintViolationException e) {
-            if (tx != null && tx.isActive()) {
-                tx.rollback();
-            }
-            System.out.println("No se puede eliminar el libro porque tiene ejemplares con préstamos asociados.");
-        } catch (Exception e) {
-            if (tx != null && tx.isActive()) {
-                tx.rollback();
-            }
-            System.out.println("Error al eliminar libro: " + e.getMessage());
-        } finally {
-            if (session != null && session.isOpen()) {
-                session.close();
+        if (isbn == null || isbn.isBlank()) {
+            System.out.println("El ISBN no puede estar vacio.");
+        } else {
+            try (Session session = HibernateUtil.getCurrentSession()) {
+                Transaction tx = session.beginTransaction();
+                try {
+                    Libro libro = session.get(Libro.class, isbn);
+                    if (libro != null) {
+                        session.createQuery("DELETE FROM Ejemplar e WHERE e.isbn = :isbn").setParameter("isbn", isbn).executeUpdate();
+                        session.remove(libro);
+                        tx.commit();
+                        System.out.println("Libro eliminado correctamente.");
+                    } else {
+                        tx.rollback();
+                        System.out.println("No se encontró un libro con ese ISBN.");
+                    }
+                } catch (ConstraintViolationException e) {
+                    if (tx.isActive()) {
+                        tx.rollback();
+                    }
+                    System.out.println("No se puede eliminar el libro porque tiene ejemplares con préstamos asociados.");
+                } catch (Exception e) {
+                    if (tx.isActive()) {
+                        tx.rollback();
+                    }
+                    System.out.println("Error al eliminar libro: " + e.getMessage());
+                }
+            } catch (HibernateException he) {
+                System.out.println("Error de sesión al eliminar libro: " + he.getMessage());
             }
         }
     }
