@@ -135,14 +135,11 @@ public class Socio {
         Socio socioEncontrado = null;
 
         if (dniBuscado == null || dniBuscado.isBlank()) {
-            System.out.println("El DNI no puede estar vacío.");
+            System.out.println("El DNI no puede estar vacio.");
         } else {
             try (Session session = HibernateUtil.getCurrentSession()) {
                 session.beginTransaction();
-                socioEncontrado = session.createQuery("FROM Socio s WHERE s.dni = :dni", Socio.class)
-                        .setParameter("dni", dniBuscado)
-                        .uniqueResultOptional()
-                        .orElse(null);
+                socioEncontrado = session.createQuery("FROM Socio s WHERE s.dni = :dni", Socio.class).setParameter("dni", dniBuscado).uniqueResultOptional().orElse(null);
                 session.getTransaction().commit();
             } catch (HibernateException he) {
                 System.out.println("Error al buscar socio: " + he.getMessage());
@@ -153,10 +150,10 @@ public class Socio {
                 System.out.println("ID:         " + socioEncontrado.getIdSocio());
                 System.out.println("Nombre:     " + socioEncontrado.getNombre());
                 System.out.println("DNI:        " + socioEncontrado.getDni());
-                System.out.println("Teléfono:   " + socioEncontrado.getTelefono());
+                System.out.println("Telefono:   " + socioEncontrado.getTelefono());
                 System.out.println("Fecha alta: " + socioEncontrado.getFechaAlta());
             } else {
-                System.out.println("No se encontró un socio con ese DNI.");
+                System.out.println("No se encontro un socio con ese DNI.");
             }
         }
     }
@@ -185,10 +182,7 @@ public class Socio {
         if (dni != null && !dni.isBlank()) {
             try (Session session = HibernateUtil.getCurrentSession()) {
                 session.beginTransaction();
-                Long cantidad = session.createQuery(
-                                "SELECT COUNT(s) FROM Socio s WHERE s.dni = :dni", Long.class)
-                        .setParameter("dni", dni)
-                        .uniqueResult();
+                Long cantidad = session.createQuery("SELECT COUNT(s) FROM Socio s WHERE s.dni = :dni", Long.class).setParameter("dni", dni).uniqueResult();
                 session.getTransaction().commit();
                 existe = cantidad != null && cantidad > 0;
             } catch (HibernateException he) {
@@ -204,14 +198,11 @@ public class Socio {
 
         try (Session session = HibernateUtil.getCurrentSession()) {
             session.beginTransaction();
-            Long cantidad = session.createQuery(
-                            "SELECT COUNT(p) FROM Prestamo p WHERE p.idSocio = :idSocio", Long.class)
-                    .setParameter("idSocio", idSocio)
-                    .uniqueResult();
+            Long cantidad = session.createQuery("SELECT COUNT(p) FROM Prestamo p WHERE p.idSocio = :idSocio", Long.class).setParameter("idSocio", idSocio).uniqueResult();
             session.getTransaction().commit();
             tiene = cantidad != null && cantidad > 0;
         } catch (HibernateException he) {
-            System.out.println("Error al verificar préstamos del socio: " + he.getMessage());
+            System.out.println("Error al verificar prestamos del socio: " + he.getMessage());
             tiene = true;
         }
 
@@ -237,7 +228,7 @@ public class Socio {
             try {
                 Date.valueOf(nuevo.getFechaAlta());
             } catch (IllegalArgumentException e) {
-                System.out.println("Formato de fecha inválido. Debe usar AAAA-MM-DD.");
+                System.out.println("Formato de fecha invalido. Debe usar AAAA-MM-DD.");
                 datosValidos = false;
             }
         }
@@ -272,7 +263,7 @@ public class Socio {
 
         if (nuevoNombre == null || nuevoNombre.isBlank()
                 || nuevoTelefono == null || nuevoTelefono.isBlank()) {
-            System.out.println("Nombre y teléfono son obligatorios.");
+            System.out.println("Nombre y telefono son obligatorios.");
             datosValidos = false;
         }
 
@@ -288,7 +279,7 @@ public class Socio {
                         System.out.println("Socio actualizado correctamente.");
                     } else {
                         tx.rollback();
-                        System.out.println("No se encontró un socio con ese ID.");
+                        System.out.println("No se encontro un socio con ese ID.");
                     }
                 } catch (Exception e) {
                     if (tx.isActive()) {
@@ -306,10 +297,10 @@ public class Socio {
         boolean puedeEliminar = true;
 
         if (!existeSocioPorId(idSocio)) {
-            System.out.println("No se encontró un socio con el ID: " + idSocio);
+            System.out.println("No se encontro un socio con el ID: " + idSocio);
             puedeEliminar = false;
         } else if (tienePrestamos(idSocio)) {
-            System.out.println("No se puede eliminar el socio porque posee préstamos asociados.");
+            System.out.println("No se puede eliminar el socio porque posee prestamos asociados.");
             puedeEliminar = false;
         }
 
@@ -324,13 +315,13 @@ public class Socio {
                         System.out.println("Socio eliminado correctamente.");
                     } else {
                         tx.rollback();
-                        System.out.println("No se encontró un socio con ese ID.");
+                        System.out.println("No se encontro un socio con ese ID.");
                     }
                 } catch (ConstraintViolationException e) {
                     if (tx.isActive()) {
                         tx.rollback();
                     }
-                    System.out.println("No se puede eliminar el socio porque posee préstamos asociados.");
+                    System.out.println("No se puede eliminar el socio porque posee prestamos asociados.");
                 } catch (Exception e) {
                     if (tx.isActive()) {
                         tx.rollback();
@@ -338,7 +329,7 @@ public class Socio {
                     System.out.println("Error al eliminar socio: " + e.getMessage());
                 }
             } catch (HibernateException he) {
-                System.out.println("Error de sesión al eliminar socio: " + he.getMessage());
+                System.out.println("Error de sesion al eliminar socio: " + he.getMessage());
             }
         }
     }

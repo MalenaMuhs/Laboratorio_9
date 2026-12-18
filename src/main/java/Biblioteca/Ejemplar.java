@@ -50,6 +50,7 @@ public class Ejemplar {
         }
 
         @Override
+        //mismo ejemplar
         public boolean equals(Object o) {
             if (this == o) {
                 return true;
@@ -62,6 +63,7 @@ public class Ejemplar {
         }
 
         @Override
+        
         public int hashCode() {
             return Objects.hash(isbn, nroEjemplar);
         }
@@ -132,12 +134,12 @@ public class Ejemplar {
         Libro libro = null;
 
         if (isbn == null || isbn.isBlank()) {
-            System.out.println("El ISBN no puede estar vacío.");
+            System.out.println("El ISBN no puede estar vacio.");
             puedeListar = false;
         } else {
             libro = Libro.obtenerPorIsbn(isbn);
             if (libro == null) {
-                System.out.println("No se encontró un libro con ese ISBN.");
+                System.out.println("No se encontro un libro con ese ISBN.");
                 puedeListar = false;
             }
         }
@@ -146,9 +148,7 @@ public class Ejemplar {
             List<Ejemplar> ejemplares = new ArrayList<>();
             try (Session session = HibernateUtil.getCurrentSession()) {
                 session.beginTransaction();
-                Query<Ejemplar> query = session.createQuery(
-                                "FROM Ejemplar e WHERE e.isbn = :isbn ORDER BY e.nroEjemplar ASC", Ejemplar.class)
-                        .setParameter("isbn", isbn);
+                Query<Ejemplar> query = session.createQuery("FROM Ejemplar e WHERE e.isbn = :isbn ORDER BY e.nroEjemplar ASC", Ejemplar.class).setParameter("isbn", isbn);
                 ejemplares = query.getResultList();
                 session.getTransaction().commit();
             } catch (HibernateException he) {
@@ -173,10 +173,10 @@ public class Ejemplar {
         boolean puedeAgregar = true;
 
         if (isbn == null || isbn.isBlank()) {
-            System.out.println("El ISBN no puede estar vacío.");
+            System.out.println("El ISBN no puede estar vacio.");
             puedeAgregar = false;
         } else if (!Libro.existeIsbn(isbn)) {
-            System.out.println("No se encontró un libro con ese ISBN.");
+            System.out.println("No se encontro un libro con ese ISBN.");
             puedeAgregar = false;
         } else if (existeEjemplar(isbn, nroEjemplar)) {
             System.out.println("Ya existe el ejemplar #" + nroEjemplar + " para el ISBN " + isbn + ".");
@@ -195,7 +195,7 @@ public class Ejemplar {
                     if (tx.isActive()) {
                         tx.rollback();
                     }
-                    System.out.println("Ya existe ese número de ejemplar para el libro indicado.");
+                    System.out.println("Ya existe ese numero de ejemplar para el libro indicado.");
                 } catch (Exception e) {
                     if (tx.isActive()) {
                         tx.rollback();
@@ -213,19 +213,19 @@ public class Ejemplar {
         boolean puedeActualizar = true;
 
         if (isbn == null || isbn.isBlank()) {
-            System.out.println("El ISBN no puede estar vacío.");
+            System.out.println("El ISBN no puede estar vacio.");
             puedeActualizar = false;
         } else if ("Disponible".equalsIgnoreCase(nuevoEstado)) {
             estadoNormalizado = "Disponible";
         } else if ("Prestado".equalsIgnoreCase(nuevoEstado)) {
             estadoNormalizado = "Prestado";
         } else {
-            System.out.println("Estado inválido. Solo se permite 'Disponible' o 'Prestado'.");
+            System.out.println("Estado invalido. Solo se permite 'Disponible' o 'Prestado'.");
             puedeActualizar = false;
         }
 
         if (puedeActualizar && !Libro.existeIsbn(isbn)) {
-            System.out.println("No se encontró un libro con ese ISBN.");
+            System.out.println("No se encontro un libro con ese ISBN.");
             puedeActualizar = false;
         }
 
@@ -245,7 +245,7 @@ public class Ejemplar {
                         System.out.println("Estado del ejemplar actualizado a " + estadoNormalizado + ".");
                     } else {
                         tx.rollback();
-                        System.out.println("No se encontró ese ejemplar.");
+                        System.out.println("No se encontro ese ejemplar.");
                     }
                 } catch (Exception e) {
                     if (tx.isActive()) {
@@ -254,7 +254,7 @@ public class Ejemplar {
                     System.out.println("Error al actualizar estado: " + e.getMessage());
                 }
             } catch (HibernateException he) {
-                System.out.println("Error de sesión al actualizar estado: " + he.getMessage());
+                System.out.println("Error de sesion al actualizar estado: " + he.getMessage());
             }
         }
     }
@@ -263,7 +263,7 @@ public class Ejemplar {
         boolean puedeEliminar = true;
 
         if (isbn == null || isbn.isBlank()) {
-            System.out.println("El ISBN no puede estar vacío.");
+            System.out.println("El ISBN no puede estar vacio.");
             puedeEliminar = false;
         } else if (!existeEjemplar(isbn, nroEjemplar)) {
             System.out.println("No existe el ejemplar #" + nroEjemplar + " para ese ISBN.");
@@ -281,13 +281,13 @@ public class Ejemplar {
                         System.out.println("Ejemplar eliminado correctamente.");
                     } else {
                         tx.rollback();
-                        System.out.println("No se encontró ese ejemplar.");
+                        System.out.println("No se encontro ese ejemplar.");
                     }
                 } catch (ConstraintViolationException e) {
                     if (tx.isActive()) {
                         tx.rollback();
                     }
-                    System.out.println("No se puede eliminar el ejemplar porque tiene préstamos asociados.");
+                    System.out.println("No se puede eliminar el ejemplar porque tiene prestamos asociados.");
                 } catch (Exception e) {
                     if (tx.isActive()) {
                         tx.rollback();
@@ -295,7 +295,7 @@ public class Ejemplar {
                     System.out.println("Error al eliminar ejemplar: " + e.getMessage());
                 }
             } catch (HibernateException he) {
-                System.out.println("Error de sesión al eliminar ejemplar: " + he.getMessage());
+                System.out.println("Error de sesion al eliminar ejemplar: " + he.getMessage());
             }
         }
     }

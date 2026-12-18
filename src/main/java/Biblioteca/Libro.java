@@ -71,11 +71,7 @@ public class Libro {
             System.out.println("No hay libros registrados en la biblioteca.");
         } else {
             for (Libro l : libros) {
-                System.out.println(l.getIsbn() + " | "
-                        + l.getTitulo() + " | "
-                        + l.getAutor() + " | "
-                        + l.getEditorial() + " | "
-                        + l.getAnioPublicacion());
+                System.out.println(l.getIsbn() + " | " + l.getTitulo() + " | " + l.getAutor() + " | "  + l.getEditorial() + " | " + l.getAnioPublicacion());
             }
         }
     }
@@ -119,9 +115,7 @@ public class Libro {
             try (Session session = HibernateUtil.getCurrentSession()) {
                 session.beginTransaction();
                 Long cantidad = session.createQuery(
-                                "SELECT COUNT(l) FROM Libro l WHERE l.isbn = :isbn", Long.class)
-                        .setParameter("isbn", isbn)
-                        .uniqueResult();
+                        "SELECT COUNT(l) FROM Libro l WHERE l.isbn = :isbn", Long.class).setParameter("isbn", isbn).uniqueResult();
                 session.getTransaction().commit();
                 existe = cantidad != null && cantidad > 0;
             } catch (HibernateException he) {
@@ -138,10 +132,7 @@ public class Libro {
         if (isbn != null && !isbn.isBlank()) {
             try (Session session = HibernateUtil.getCurrentSession()) {
                 session.beginTransaction();
-                Long cantidad = session.createQuery(
-                                "SELECT COUNT(e) FROM Ejemplar e WHERE e.isbn = :isbn", Long.class)
-                        .setParameter("isbn", isbn)
-                        .uniqueResult();
+                Long cantidad = session.createQuery("SELECT COUNT(e) FROM Ejemplar e WHERE e.isbn = :isbn", Long.class).setParameter("isbn", isbn).uniqueResult();
                 session.getTransaction().commit();
                 tiene = cantidad != null && cantidad > 0;
             } catch (HibernateException he) {
@@ -237,7 +228,7 @@ public class Libro {
             }
         }
     }
-    
+
     public static void eliminarLibro(String isbn) {
         if (isbn == null || isbn.isBlank()) {
             System.out.println("El ISBN no puede estar vacio.");
@@ -247,8 +238,8 @@ public class Libro {
                 try {
                     Libro libro = session.get(Libro.class, isbn);
                     if (libro != null) {
-                        session.createQuery("DELETE FROM Ejemplar e WHERE e.isbn = :isbn").setParameter("isbn", isbn).executeUpdate();
-                        session.remove(libro);
+                        session.createQuery("DELETE FROM Ejemplar e WHERE e.isbn = :isbn").setParameter("isbn", isbn).executeUpdate();//ejemplar
+                        session.remove(libro);//libro
                         tx.commit();
                         System.out.println("Libro eliminado correctamente.");
                     } else {

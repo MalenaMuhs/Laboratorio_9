@@ -140,7 +140,7 @@ public class Prestamo {
             System.out.println("No hay préstamos registrados.");
         } else {
             for (Object[] fila : filas) {
-                Object devReal = fila[6];
+                Object devReal = fila[6];//devolucion
                 if (devReal == null || devReal.toString().isBlank()) {
                     devReal = "Pendiente";
                 }
@@ -161,13 +161,13 @@ public class Prestamo {
         LocalDate ldPrevista = null;
 
         if (isbn == null || isbn.isBlank()) {
-            System.out.println("El ISBN no puede estar vacío.");
+            System.out.println("El ISBN no puede estar vacio.");
             puedeRegistrar = false;
         } else if (!Socio.existeSocioPorId(idSocio)) {
             System.out.println("No existe un socio con el ID: " + idSocio);
             puedeRegistrar = false;
         } else if (!Libro.existeIsbn(isbn)) {
-            System.out.println("No se encontró un libro con ese ISBN.");
+            System.out.println("No se encontro un libro con ese ISBN.");
             puedeRegistrar = false;
         } else {
             String estadoActual = Ejemplar.obtenerEstado(isbn, nroEjemplar);
@@ -175,7 +175,7 @@ public class Prestamo {
                 System.out.println("No existe el ejemplar #" + nroEjemplar + " del ISBN " + isbn + ".");
                 puedeRegistrar = false;
             } else if (!"Disponible".equalsIgnoreCase(estadoActual)) {
-                System.out.println("El ejemplar #" + nroEjemplar + " no está disponible (estado actual: " + estadoActual + ").");
+                System.out.println("El ejemplar #" + nroEjemplar + " no esta disponible (estado actual: " + estadoActual + ").");
                 puedeRegistrar = false;
             }
         }
@@ -187,11 +187,11 @@ public class Prestamo {
                 ldPrevista = LocalDate.parse(fechaPrevista, formato);
 
                 if (ldPrevista.isBefore(ldPrestamo)) {
-                    System.out.println("La fecha prevista de devolución no puede ser anterior a la fecha del préstamo.");
+                    System.out.println("La fecha prevista de devolucion no puede ser anterior a la fecha del prestamo.");
                     puedeRegistrar = false;
                 }
             } catch (DateTimeParseException e) {
-                System.out.println("Formato de fecha inválido. Debe usar DD/MM/AAAA (ejemplo: 17/12/2026).");
+                System.out.println("Formato de fecha invalido. Debe usar DD/MM/AAAA (ejemplo: 17/12/2026).");
                 puedeRegistrar = false;
             }
         }
@@ -206,7 +206,7 @@ public class Prestamo {
                         System.out.println("No existe el ejemplar #" + nroEjemplar + " del ISBN " + isbn + ".");
                     } else if (!"Disponible".equalsIgnoreCase(ejemplar.getEstado())) {
                         tx.rollback();
-                        System.out.println("El ejemplar #" + nroEjemplar + " no está disponible (estado actual: " + ejemplar.getEstado() + ").");
+                        System.out.println("El ejemplar #" + nroEjemplar + " no esta disponible (estado actual: " + ejemplar.getEstado() + ").");
                     } else {
                         Prestamo nuevo = new Prestamo(
                                 0,
@@ -227,15 +227,15 @@ public class Prestamo {
                     if (tx.isActive()) {
                         tx.rollback();
                     }
-                    System.out.println("No se pudo registrar el préstamo por una restricción de integridad en la base.");
+                    System.out.println("No se pudo registrar el prestamo por una restriccion de integridad en la base.");
                 } catch (Exception e) {
                     if (tx.isActive()) {
                         tx.rollback();
                     }
-                    System.out.println("Error al registrar préstamo: " + e.getMessage());
+                    System.out.println("Error al registrar prestamo: " + e.getMessage());
                 }
             } catch (HibernateException he) {
-                System.out.println("Error de sesión al registrar préstamo: " + he.getMessage());
+                System.out.println("Error de sesion al registrar préstamo: " + he.getMessage());
             }
         }
     }
@@ -247,10 +247,10 @@ public class Prestamo {
                 Prestamo prestamo = session.get(Prestamo.class, idPrestamo);
                 if (prestamo == null) {
                     tx.rollback();
-                    System.out.println("No existe un préstamo con el ID: " + idPrestamo);
+                    System.out.println("No existe un prestamo con el ID: " + idPrestamo);
                 } else if (prestamo.getFechaDevolucionReal() != null && !prestamo.getFechaDevolucionReal().isBlank()) {
                     tx.rollback();
-                    System.out.println("El préstamo #" + idPrestamo + " ya fue devuelto el " + prestamo.getFechaDevolucionReal() + ".");
+                    System.out.println("El prestamo #" + idPrestamo + " ya fue devuelto el " + prestamo.getFechaDevolucionReal() + ".");
                 } else {
                     String fechaActual = LocalDate.now().toString();
                     prestamo.setFechaDevolucionReal(fechaActual);
@@ -262,21 +262,21 @@ public class Prestamo {
                     }
 
                     tx.commit();
-                    System.out.println("Devolución registrada correctamente (fecha: " + fechaActual + ").");
+                    System.out.println("Devolucion registrada correctamente (fecha: " + fechaActual + ").");
                 }
             } catch (ConstraintViolationException e) {
                 if (tx.isActive()) {
                     tx.rollback();
                 }
-                System.out.println("No se pudo registrar la devolución por una restricción de integridad en la base.");
+                System.out.println("No se pudo registrar la devolucion por una restriccion de integridad en la base.");
             } catch (Exception e) {
                 if (tx.isActive()) {
                     tx.rollback();
                 }
-                System.out.println("Error al registrar devolución: " + e.getMessage());
+                System.out.println("Error al registrar devolucion: " + e.getMessage());
             }
         } catch (HibernateException he) {
-            System.out.println("Error de sesión al registrar devolución: " + he.getMessage());
+            System.out.println("Error de sesión al registrar devolucion: " + he.getMessage());
         }
     }
 }
