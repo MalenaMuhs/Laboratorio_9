@@ -255,8 +255,7 @@ public class Prestamo {
                     String fechaActual = LocalDate.now().toString();
                     prestamo.setFechaDevolucionReal(fechaActual);
 
-                    Ejemplar ejemplar = session.get(Ejemplar.class,
-                            new Ejemplar.EjemplarId(prestamo.getIsbn(), prestamo.getNroEjemplar()));
+                    Ejemplar ejemplar = session.get(Ejemplar.class, new Ejemplar.EjemplarId(prestamo.getIsbn(), prestamo.getNroEjemplar()));
                     if (ejemplar != null) {
                         ejemplar.setEstado("Disponible");
                     }
